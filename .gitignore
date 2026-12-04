@@ -8,6 +8,10 @@
 
 # Node
 /node_modules
+/api/bin
+/api/obj
+/api/data
+.env
 npm-debug.log
 yarn-error.log
 

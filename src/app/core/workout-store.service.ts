@@ -426,12 +426,27 @@ export class WorkoutStore {
     const db = await getDatabase();
     const transaction = db.transaction(['workouts', 'images', 'syncQueue'], 'readwrite');
     const images = await transaction.objectStore('images').index('by-workout').getAll(workoutId);
+    const deletedAt = new Date().toISOString();
     for (const image of images) {
       await transaction.objectStore('images').delete(image.id);
-      await transaction.objectStore('syncQueue').delete(`image:${image.id}`);
+      await transaction.objectStore('syncQueue').put({
+        id: `image:${image.id}`,
+        type: 'image',
+        entityId: image.id,
+        createdAt: deletedAt,
+        attempts: 0,
+        deleted: true
+      });
     }
     await transaction.objectStore('workouts').delete(workoutId);
-    await transaction.objectStore('syncQueue').delete(`workout:${workoutId}`);
+    await transaction.objectStore('syncQueue').put({
+      id: `workout:${workoutId}`,
+      type: 'workout',
+      entityId: workoutId,
+      createdAt: deletedAt,
+      attempts: 0,
+      deleted: true
+    });
     await transaction.done;
     this.workouts.update((items) => items.filter((item) => item.id !== workoutId));
     this.revision.update((value) => value + 1);

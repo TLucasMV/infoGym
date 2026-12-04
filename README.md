@@ -1,9 +1,9 @@
 # InfoGym
 
-InfoGym is a mobile-first, offline-first workout logger built with Angular 20. Workouts,
-sets, gyms, exercise notes, and photos are saved to IndexedDB immediately. When Firebase
-is configured and the user signs in, pending records are uploaded automatically after the
-phone reconnects.
+InfoGym is a mobile-first, offline-first workout logger built with Angular 20 and
+ASP.NET Core. Workouts, sets, gyms, exercise notes, and photos are saved to IndexedDB
+immediately. After Google sign-in, pending records synchronize with the self-hosted API
+when the phone reconnects.
 
 ## Features
 
@@ -41,18 +41,23 @@ npx http-server .\dist\info-gym\browser -p 4200
 
 Serve it through HTTPS before installing it on an actual phone.
 
-## Enable Firebase
+## Enable cross-device sync
 
-1. Create a Firebase project.
-2. Enable **Google** in Authentication > Sign-in method.
-3. Add the deployment hostname under Authentication > Settings > Authorized domains.
-4. Create a Cloud Firestore database and a Cloud Storage bucket.
-5. Register a web application and copy its Firebase configuration.
-6. Put the values in `src/environments/environment.ts`.
-7. Deploy or copy `firebase.firestore.rules` and `firebase.storage.rules` to the project.
+Create a Google Cloud OAuth **Web application** client and configure:
 
-With the fields filled, the Sync page exposes Google sign-in. Without them, every local
-feature still works and InfoGym clearly reports local device mode.
+- Authorized JavaScript origin: `https://<your-public-host>`
+- Authorized redirect URI: `https://<your-public-host>/signin-google`
+
+Set these server environment variables in Coolify:
+
+- `Authentication__Google__ClientId`
+- `Authentication__Google__ClientSecret`
+- `Auth__TrustForwardedHeaders=true`
+- `ConnectionStrings__Default=Data Source=/data/infogym.db`
+
+Google client credentials are server-only. Do not put them in Angular files or commit them.
+Without these variables, every local feature still works and InfoGym reports local device
+mode.
 
 ## Data behavior
 
@@ -62,7 +67,8 @@ feature still works and InfoGym clearly reports local device mode.
 - Images are stored as blobs until they can be uploaded.
 - Automatic synchronization runs when the app starts, data changes, or connectivity
   returns.
-- Firebase Storage objects and Firestore records are restricted by user ID.
+- The API stores SQLite records and image files in the persistent `/data` volume.
+- Authentication uses a secure HttpOnly cookie and every sync request is scoped to its user.
 
 ## Commands
 
@@ -104,7 +110,7 @@ Then adjust the rewrite destination in `web.config` to `/infogym/index.html`.
 
 After publishing, open the site once while online so the service worker caches the app.
 Offline data and photos remain in each phone browser's IndexedDB; they are not stored in
-IIS. Cloud login still requires the Firebase configuration described above.
+IIS. Google login still requires the server environment variables described above.
 
 ## Deploy with Coolify
 
@@ -113,8 +119,11 @@ Coolify can build this repository directly with the included `Dockerfile`.
 1. Create a Coolify application from the `TLucasMV/infoGym` GitHub repository.
 2. Select **Dockerfile** as the build pack.
 3. Use the repository root as the base directory.
-4. Expose container port `80`.
-5. Assign the desired domain and enable HTTPS.
+4. Expose container port `3000`.
+5. Mount a persistent volume at `/data`.
+6. Assign the desired HTTPS domain.
+7. Add the Google OAuth server environment variables listed above.
 
-The multi-stage build compiles Angular and serves the production files with Nginx. The
-Nginx configuration supports Angular client-side routes and PWA service-worker caching.
+The multi-stage build compiles Angular and the ASP.NET Core API into one container. The API
+serves the production web files, Angular routes, SQLite-backed synchronization, and uploaded
+photos.

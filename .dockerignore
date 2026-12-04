@@ -6,3 +6,6 @@ dist
 .vscode
 coverage
 npm-debug.log
+api/bin
+api/obj
+api/data
