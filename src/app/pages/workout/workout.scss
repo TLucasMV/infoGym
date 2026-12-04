@@ -48,6 +48,7 @@
 }
 
 .group-chips .chip {
+  min-height: 44px;
   padding: 0.45rem 0.65rem;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -214,7 +215,7 @@
 
 .compact {
   justify-self: start;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 0.8rem;
   font-size: 0.75rem;
 }
@@ -298,6 +299,8 @@
 
 .photo-button {
   display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: 0.45rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 0.6rem;

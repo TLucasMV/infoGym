@@ -14,8 +14,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 56px;
-  padding: 0 max(1rem, calc((100vw - 920px) / 2));
+  height: calc(56px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right), calc((100vw - 920px) / 2)) 0 max(1rem, env(safe-area-inset-left), calc((100vw - 920px) / 2));
   border-bottom: 1px solid rgb(255 255 255 / 7%);
   background: rgb(17 17 19 / 95%);
   backdrop-filter: blur(14px);
@@ -94,7 +94,7 @@
 main {
   width: min(100% - 2rem, 760px);
   margin: 0 auto;
-  padding: 1.25rem 0 6.25rem;
+  padding: 1.25rem 0 calc(6.25rem + env(safe-area-inset-bottom));
 }
 
 .bottom-nav {
@@ -106,7 +106,7 @@ main {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   height: calc(68px + env(safe-area-inset-bottom));
-  padding: 0.35rem max(0.35rem, calc((100vw - 640px) / 2)) env(safe-area-inset-bottom);
+  padding: 0.35rem max(0.35rem, env(safe-area-inset-right), calc((100vw - 640px) / 2)) env(safe-area-inset-bottom) max(0.35rem, env(safe-area-inset-left), calc((100vw - 640px) / 2));
   border-top: 1px solid var(--border);
   background: rgb(20 20 22 / 96%);
   backdrop-filter: blur(16px);

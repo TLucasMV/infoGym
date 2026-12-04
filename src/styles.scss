@@ -112,8 +112,8 @@ p {
 
 .icon-button {
   display: inline-grid;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   place-items: center;
   border: 1px solid transparent;
   border-radius: 0.5rem;
@@ -180,66 +180,81 @@ textarea::placeholder {
     font-size: 0.85rem;
   }
 
-  .confirm-dialog {
-    width: min(100% - 2rem, 440px);
-    max-height: min(80dvh, 640px);
-    padding: 0;
-    overflow: auto;
-    border: 1px solid #70402c;
-    border-radius: 1rem;
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 20px 70px rgb(0 0 0 / 60%);
-
-    &::backdrop {
-      background: rgb(0 0 0 / 75%);
-    }
-  }
-
-  .dialog-content {
-    display: grid;
-    gap: 0.8rem;
-    padding: 1.4rem;
-
-    h2, p, ul {
-      margin: 0;
-    }
-
-    p, li {
-      color: var(--muted);
-      font-size: 0.85rem;
-    }
-
-    ul {
-      display: grid;
-      gap: 0.35rem;
-      padding-left: 1.2rem;
-    }
-  }
-
-  .dialog-actions {
-    display: grid;
-    gap: 0.6rem;
-    margin-top: 0.3rem;
-
-    button {
-      padding: 0.65rem;
-      white-space: normal;
-    }
-  }
-
-  .danger-button {
-    min-height: 44px;
-    border: 1px solid #b43e3e;
-    border-radius: 0.6rem;
-    background: #72252b;
-    color: white;
-    font-weight: 800;
-  }
-
   span {
     color: var(--muted);
     font-size: 0.72rem;
+  }
+}
+
+.confirm-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(440px, calc(100% - 2rem));
+  max-width: calc(100% - 2rem);
+  max-height: min(640px, calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #70402c;
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 70px rgb(0 0 0 / 60%);
+
+  &::backdrop {
+    background: rgb(0 0 0 / 75%);
+  }
+}
+
+.dialog-content {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1.25rem;
+  overflow-wrap: anywhere;
+
+  h2, p, ul {
+    margin: 0;
+  }
+
+  p, li {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+
+  ul {
+    display: grid;
+    gap: 0.35rem;
+    padding-left: 1.2rem;
+  }
+}
+
+.dialog-actions {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.3rem;
+
+  button {
+    width: 100%;
+    padding: 0.75rem;
+    white-space: normal;
+  }
+}
+
+.danger-button {
+  min-height: 44px;
+  border: 1px solid #b43e3e;
+  border-radius: 0.6rem;
+  background: #72252b;
+  color: white;
+  font-weight: 800;
+}
+
+@media (max-width: 600px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 

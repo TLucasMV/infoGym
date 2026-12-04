@@ -10,7 +10,7 @@ describe('WorkoutPage exercise entry', () => {
   let workout: Workout;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ imports: [WorkoutPage], providers: [provideRouter([])] });
     store = TestBed.inject(WorkoutStore);
     store.trainingGroups.set([
       { id: 'group', name: 'Peito', regions: ['Superior', 'Inferior'], createdAt: '2025-01-01' }
@@ -59,5 +59,22 @@ describe('WorkoutPage exercise entry', () => {
 
     expect(show).toHaveBeenCalled();
     expect(page.missing()[0].regions).toEqual(['Inferior']);
+  });
+
+  it('applies the shared modal layout to the finish dialog', () => {
+    const fixture = TestBed.createComponent(WorkoutPage);
+    fixture.componentInstance.localWorkout.set(workout);
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    const actions = dialog.querySelector('.dialog-actions') as HTMLElement;
+    dialog.showModal();
+    try {
+      expect(getComputedStyle(actions).display).toBe('grid');
+      expect(parseFloat(getComputedStyle(dialog).borderRadius)).toBeGreaterThan(0);
+      expect(getComputedStyle(dialog, '::backdrop').backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+    } finally {
+      dialog.close();
+      fixture.destroy();
+    }
   });
 });
