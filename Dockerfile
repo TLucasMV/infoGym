@@ -19,9 +19,9 @@ WORKDIR /app
 COPY --from=api /app ./
 
 RUN mkdir -p /data && chown app:app /data
-ENV ASPNETCORE_URLS=http://+:3000 \
+ENV ASPNETCORE_URLS=http://+:80 \
     ConnectionStrings__Default="Data Source=/data/infogym.db"
 VOLUME /data
-EXPOSE 3000
-USER app
+EXPOSE 80
+USER root
 ENTRYPOINT ["dotnet", "InfoGym.Api.dll"]

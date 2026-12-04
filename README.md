@@ -119,7 +119,7 @@ Coolify can build this repository directly with the included `Dockerfile`.
 1. Create a Coolify application from the `TLucasMV/infoGym` GitHub repository.
 2. Select **Dockerfile** as the build pack.
 3. Use the repository root as the base directory.
-4. Expose container port `3000`.
+4. Expose container port `80` and set the domain's internal port to `80`.
 5. Mount a persistent volume at `/data`.
 6. Assign the desired HTTPS domain.
 7. Add the Google OAuth server environment variables listed above.
