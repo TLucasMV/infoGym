@@ -10,7 +10,11 @@
 /node_modules
 /api/bin
 /api/obj
-/api/data
+/api/data/*.db
+/api/data/*.db-shm
+/api/data/*.db-wal
+/api/data/keys/
+/api/data/photos/
 .env
 npm-debug.log
 yarn-error.log

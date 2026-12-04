@@ -8,4 +8,8 @@ coverage
 npm-debug.log
 api/bin
 api/obj
-api/data
+api/data/*.db
+api/data/*.db-shm
+api/data/*.db-wal
+api/data/keys
+api/data/photos
