@@ -1,10 +1,11 @@
 <section class="home-page">
   <div class="hero">
     <div>
-      <span class="eyebrow">INFOGYM</span>
-      <h1>{{ store.activeWorkout() ? 'Continue de onde parou.' : 'Pronto para treinar?' }}</h1>
-      <p>{{ store.activeWorkout() ? 'Seu treino está salvo neste aparelho.' : 'Registre cada série sem interromper seu ritmo.' }}</p>
+      <span class="eyebrow">BORA FRANGO!</span>
+      <h1>{{ store.activeWorkout() ? 'Continue de onde parou.' : 'Tá pronto, franguinho?' }}</h1>
+      <p>{{ store.activeWorkout() ? 'Seu treino está salvo neste aparelho.' : 'Seu treino, seu ritmo. Bora crescer!' }}</p>
     </div>
+    <img class="hero-mascot" src="mascot.png" alt="Mascote Bora Frango: um galo musculoso cercado de chamas" />
     <a class="primary start-button" routerLink="/workout">
       <span>{{ store.activeWorkout() ? 'Continuar treino' : 'Começar treino' }}</span>
       <span aria-hidden="true">→</span>
@@ -83,7 +84,7 @@
     } @else {
       <div class="empty-state">
         <strong>Nenhum treino concluído</strong>
-        <span>Finalize seu primeiro treino para começar seu histórico.</span>
+        <span>Seu primeiro treino está esperando por você.</span>
       </div>
     }
   </section>

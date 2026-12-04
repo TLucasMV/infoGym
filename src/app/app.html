@@ -1,8 +1,8 @@
 <div class="app-frame">
   <header class="topbar">
     <a class="brand" routerLink="/">
-      <span class="brand-mark">IG</span>
-      <span>INFOGYM</span>
+      <img class="brand-mark" src="mascot.png" alt="" />
+      <span>BORA FRANGO!</span>
     </a>
     <div class="header-actions">
       <a class="sync-badge" routerLink="/settings" [class.offline]="!sync.online()">
@@ -10,6 +10,8 @@
         @if (!sync.online()) {
           Offline
         } @else if (!sync.configured) {
+          Local
+        } @else if (!sync.userName()) {
           Local
         } @else if (sync.queuedCount()) {
           {{ sync.queuedCount() }} {{ sync.queuedCount() === 1 ? 'pendente' : 'pendentes' }}

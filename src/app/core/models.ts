@@ -52,7 +52,17 @@ export interface WorkoutExercise {
   id: string;
   exerciseId: string;
   sets: WorkoutSet[];
+  seriesCount?: number | null;
+  maxWeight?: number | null;
   note: string;
+}
+
+export function isExerciseRecorded(entry: WorkoutExercise): boolean {
+  if (entry.seriesCount !== undefined || entry.maxWeight !== undefined) {
+    return Number.isInteger(entry.seriesCount) && (entry.seriesCount ?? 0) > 0 &&
+      typeof entry.maxWeight === 'number' && Number.isFinite(entry.maxWeight) && entry.maxWeight >= 0;
+  }
+  return entry.sets.some((set) => set.completed);
 }
 
 export interface CardioSession {

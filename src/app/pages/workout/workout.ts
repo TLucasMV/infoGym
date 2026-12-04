@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, OnDestroy, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Workout, WorkoutExercise, WorkoutSet } from '../../core/models';
+import { isExerciseRecorded, Workout, WorkoutExercise } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 
 @Component({
@@ -29,6 +29,7 @@ export class WorkoutPage implements OnDestroy {
   readonly newExerciseRegion = signal('');
   readonly newExerciseGroup = signal('');
   readonly quickError = signal('');
+  readonly entryError = signal('');
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly filteredExercises = computed(() => {
@@ -43,19 +44,19 @@ export class WorkoutPage implements OnDestroy {
     });
   });
 
-  readonly completedSets = computed(() =>
-    (this.localWorkout()?.exercises ?? []).reduce(
-      (total, exercise) => total + exercise.sets.filter((set) => set.completed).length,
-      0
-    )
+  readonly recordedExercises = computed(() =>
+    (this.localWorkout()?.exercises ?? []).filter(isExerciseRecorded).length
   );
-
-  readonly totalSets = computed(() =>
-    (this.localWorkout()?.exercises ?? []).reduce(
-      (total, exercise) => total + exercise.sets.length,
-      0
-    )
-  );
+  readonly missing = computed(() => {
+    const workout = this.localWorkout();
+    return workout ? this.store.missingWorkoutRegions(workout) : [];
+  });
+  readonly nextExercise = computed(() => {
+    const workout = this.localWorkout();
+    return workout && workout.exercises.length && workout.exercises.every(isExerciseRecorded)
+      ? this.store.nextWorkoutExercise(workout)
+      : undefined;
+  });
 
   constructor() {
     effect(() => {
@@ -64,7 +65,15 @@ export class WorkoutPage implements OnDestroy {
       }
       const active = this.store.activeWorkout();
       if (active) {
-        this.localWorkout.set(structuredClone(active));
+        const restored = structuredClone(active);
+        for (const entry of restored.exercises) {
+          if (entry.seriesCount === undefined && entry.maxWeight === undefined) {
+            const completed = entry.sets.filter((set) => set.completed);
+            entry.seriesCount = completed.length || null;
+            entry.maxWeight = completed.length ? Math.max(...completed.map((set) => set.weight)) : null;
+          }
+        }
+        this.localWorkout.set(restored);
         this.selectedGym.set(active.gymId);
         this.selectedTrainingGroups.set(new Set(active.trainingGroupIds ?? []));
         void this.loadImages(active.id);
@@ -140,6 +149,9 @@ export class WorkoutPage implements OnDestroy {
   }
 
   openQuickExercise(): void {
+    if (!this.entriesComplete()) {
+      return;
+    }
     this.creatingExercise.set(true);
     this.quickError.set('');
     this.newExerciseGroup.set(this.localWorkout()?.trainingGroupIds?.[0] ?? '');
@@ -147,6 +159,9 @@ export class WorkoutPage implements OnDestroy {
   }
 
   async createExerciseInWorkout(): Promise<void> {
+    if (!this.entriesComplete()) {
+      return;
+    }
     this.quickError.set('');
     const group = this.store.trainingGroup(this.newExerciseGroup());
     if (!this.newExerciseName().trim() || !group || !this.newExerciseRegion()) {
@@ -169,7 +184,7 @@ export class WorkoutPage implements OnDestroy {
 
   async addExercise(exerciseId: string): Promise<void> {
     const workout = this.localWorkout();
-    if (!workout) {
+    if (!workout || !this.entriesComplete()) {
       return;
     }
     const updated = this.store.addWorkoutExercise(workout, exerciseId);
@@ -179,16 +194,10 @@ export class WorkoutPage implements OnDestroy {
     await this.commit();
   }
 
-  addSet(exercise: WorkoutExercise): void {
-    const lastSet = exercise.sets.at(-1);
-    exercise.sets.push(
-      this.store.createSet(lastSet?.weight ?? 0, lastSet?.reps ?? 0)
-    );
-    this.queueSave();
-  }
-
-  removeSet(exercise: WorkoutExercise, set: WorkoutSet): void {
-    exercise.sets = exercise.sets.filter((candidate) => candidate.id !== set.id);
+  updateEntry(entry: WorkoutExercise, field: 'seriesCount' | 'maxWeight', value: number | null): void {
+    entry[field] = value;
+    this.localWorkout.update((workout) => workout ? { ...workout } : workout);
+    this.entryError.set('');
     this.queueSave();
   }
 
@@ -198,12 +207,29 @@ export class WorkoutPage implements OnDestroy {
         ? { ...workout, exercises: workout.exercises.filter((item) => item.id !== entry.id) }
         : workout
     );
+    this.entryError.set('');
     this.queueSave();
   }
 
-  toggleSet(set: WorkoutSet): void {
-    set.completed = !set.completed;
-    void this.commit();
+  openExercisePicker(): void {
+    if (this.entriesComplete()) {
+      this.showExercisePicker.set(true);
+    }
+  }
+
+  async addSuggestedExercise(): Promise<void> {
+    const workout = this.localWorkout();
+    const suggestion = this.nextExercise();
+    if (!workout || !suggestion?.exercise || !this.entriesComplete()) {
+      return;
+    }
+    if (suggestion.nextGroup) {
+      this.localWorkout.set({
+        ...workout,
+        trainingGroupIds: [...(workout.trainingGroupIds ?? []), suggestion.group.id]
+      });
+    }
+    await this.addExercise(suggestion.exercise.id);
   }
 
   queueSave(): void {
@@ -219,16 +245,31 @@ export class WorkoutPage implements OnDestroy {
     }
   }
 
-  async finishWorkout(): Promise<void> {
+  async finishWorkout(dialog: HTMLDialogElement): Promise<void> {
     const workout = this.localWorkout();
-    if (!workout || this.busy()) {
+    if (!workout || this.busy() || !this.entriesComplete()) {
+      return;
+    }
+    if (workout.kind !== 'cardio' && this.missing().length) {
+      dialog.showModal();
+      return;
+    }
+    await this.completeWorkout();
+  }
+
+  async completeWorkout(): Promise<void> {
+    if (!this.localWorkout() || this.busy() || !this.entriesComplete()) {
       return;
     }
     this.busy.set(true);
-    await this.commit();
-    await this.store.finishWorkout(this.localWorkout()!);
-    this.localWorkout.set(null);
-    await this.router.navigateByUrl('/');
+    try {
+      await this.commit();
+      await this.store.finishWorkout(this.localWorkout()!);
+      this.localWorkout.set(null);
+      await this.router.navigateByUrl('/');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async attachPhoto(event: Event): Promise<void> {
@@ -255,6 +296,9 @@ export class WorkoutPage implements OnDestroy {
   exerciseHistory(exerciseId: string): string {
     for (const workout of this.store.completedWorkouts()) {
       const entry = workout.exercises.find((candidate) => candidate.exerciseId === exerciseId);
+      if (entry?.seriesCount != null && entry.maxWeight != null) {
+        return `Último: ${entry.seriesCount} séries · ${entry.maxWeight} kg`;
+      }
       if (entry?.sets.length) {
         const best = entry.sets.reduce((current, next) =>
           next.weight > current.weight ? next : current
@@ -275,11 +319,16 @@ export class WorkoutPage implements OnDestroy {
   }
 
   missingRegions(): string[] {
-    const recommendation = this.store.nextTrainingRecommendation();
-    const currentIds = this.localWorkout()?.trainingGroupIds ?? [];
-    return recommendation.group && currentIds.includes(recommendation.group.id)
-      ? recommendation.missingRegions
-      : [];
+    return this.missing().flatMap((item) => item.regions);
+  }
+
+  private entriesComplete(): boolean {
+    const invalid = this.localWorkout()?.exercises.find((entry) => !isExerciseRecorded(entry));
+    if (!invalid) {
+      return true;
+    }
+    this.entryError.set(`Preencha séries e carga máxima de ${this.store.exerciseName(invalid.exerciseId)} ou remova o exercício.`);
+    return false;
   }
 
   regionsForQuickGroup(): string[] {

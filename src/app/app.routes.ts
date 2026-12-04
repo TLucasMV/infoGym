@@ -4,36 +4,36 @@ export const routes: Routes = [
   {
     path: '',
     loadComponent: () => import('./pages/home/home').then((module) => module.Home),
-    title: 'InfoGym'
+    title: 'Bora Frango!'
   },
   {
     path: 'login',
     loadComponent: () => import('./pages/login/login').then((module) => module.LoginPage),
-    title: 'Entrar · InfoGym'
+    title: 'Entrar · Bora Frango!'
   },
   {
     path: 'workout',
     loadComponent: () =>
       import('./pages/workout/workout').then((module) => module.WorkoutPage),
-    title: 'Treino · InfoGym'
+    title: 'Treino · Bora Frango!'
   },
   {
     path: 'history',
     loadComponent: () =>
       import('./pages/history/history').then((module) => module.HistoryPage),
-    title: 'Histórico · InfoGym'
+    title: 'Histórico · Bora Frango!'
   },
   {
     path: 'library',
     loadComponent: () =>
       import('./pages/library/library').then((module) => module.LibraryPage),
-    title: 'Exercícios · InfoGym'
+    title: 'Exercícios · Bora Frango!'
   },
   {
     path: 'settings',
     loadComponent: () =>
       import('./pages/settings/settings').then((module) => module.SettingsPage),
-    title: 'Conta · InfoGym'
+    title: 'Conta · Bora Frango!'
   },
   { path: '**', redirectTo: '' }
 ];

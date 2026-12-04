@@ -3,6 +3,7 @@ import { getDatabase } from './database';
 import {
   Exercise,
   Gym,
+  isExerciseRecorded,
   MuscleGroup,
   StoredImage,
   TrainingGroup,
@@ -94,6 +95,60 @@ export class WorkoutStore {
 
   trainingGroup(groupId: string): TrainingGroup | undefined {
     return this.trainingGroups().find((group) => group.id === groupId);
+  }
+
+  missingWorkoutRegions(workout: Workout): { group: TrainingGroup; regions: string[] }[] {
+    return (workout.trainingGroupIds ?? [])
+      .map((id) => this.trainingGroup(id))
+      .filter((group): group is TrainingGroup => !!group)
+      .map((group) => {
+        const trained = new Set(workout.exercises.filter(isExerciseRecorded).flatMap((entry) => {
+          const exercise = this.exercise(entry.exerciseId);
+          return exercise?.trainingGroupIds?.includes(group.id) ? exercise.targetRegions ?? [] : [];
+        }));
+        return { group, regions: group.regions.filter((region) => !trained.has(region)) };
+      })
+      .filter((item) => item.regions.length > 0);
+  }
+
+  nextWorkoutExercise(workout: Workout): {
+    exercise?: Exercise;
+    group: TrainingGroup;
+    regions: string[];
+    nextGroup: boolean;
+  } | undefined {
+    const missing = this.missingWorkoutRegions(workout);
+    const used = new Set(workout.exercises.map((entry) => entry.exerciseId));
+    if (missing.length) {
+      for (const item of missing) {
+        const exercise = this.exercises().find((candidate) =>
+          !used.has(candidate.id) &&
+          candidate.trainingGroupIds?.includes(item.group.id) &&
+          candidate.targetRegions?.some((region) => item.regions.includes(region))
+        );
+        if (exercise) {
+          return { ...item, exercise, nextGroup: false };
+        }
+      }
+      return { ...missing[0], nextGroup: false };
+    }
+
+    const selected = new Set(workout.trainingGroupIds ?? []);
+    const suggested = this.nextTrainingRecommendation().group;
+    const groups = this.trainingGroups().filter((group) => !selected.has(group.id));
+    if (suggested && !selected.has(suggested.id)) {
+      groups.sort((a, b) => Number(b.id === suggested.id) - Number(a.id === suggested.id));
+    }
+    for (const group of groups) {
+      const exercise = this.exercises().find((candidate) =>
+        !used.has(candidate.id) && candidate.trainingGroupIds?.includes(group.id) &&
+        candidate.targetRegions?.some((region) => group.regions.includes(region))
+      );
+      if (exercise) {
+        return { group, regions: group.regions, exercise, nextGroup: true };
+      }
+    }
+    return undefined;
   }
 
   async addGym(name: string): Promise<Gym> {
@@ -315,7 +370,7 @@ export class WorkoutStore {
           .filter((workout) => workout.trainingGroupIds?.includes(focusedGroup.id))
           .flatMap((workout) =>
             workout.exercises.flatMap((entry) =>
-              entry.sets.some((set) => set.completed)
+              isExerciseRecorded(entry)
                 ? (this.exercise(entry.exerciseId)?.trainingGroupIds?.includes(focusedGroup.id)
                     ? this.exercise(entry.exerciseId)?.targetRegions ?? []
                     : [])
@@ -375,7 +430,9 @@ export class WorkoutStore {
     const exercise: WorkoutExercise = {
       id: createId('entry'),
       exerciseId,
-      sets: [this.createSet()],
+      sets: [],
+      seriesCount: null,
+      maxWeight: null,
       note: ''
     };
     return {
@@ -497,7 +554,7 @@ export class WorkoutStore {
         continue;
       }
       for (const entry of workout.exercises) {
-        if (!entry.sets.some((set) => set.completed)) {
+        if (!isExerciseRecorded(entry)) {
           continue;
         }
         for (const muscle of this.exercise(entry.exerciseId)?.muscleGroups ?? []) {

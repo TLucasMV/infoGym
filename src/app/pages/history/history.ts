@@ -17,6 +17,8 @@ export class HistoryPage implements OnDestroy {
   readonly query = signal('');
   readonly openWorkoutId = signal<string | null>(null);
   readonly imageUrls = signal<string[]>([]);
+  readonly pendingDelete = signal<Workout | null>(null);
+  readonly deleting = signal(false);
 
   readonly filteredWorkouts = computed(() => {
     const gymId = this.gymFilter();
@@ -76,7 +78,13 @@ export class HistoryPage implements OnDestroy {
   }
 
   totalSets(workout: Workout): number {
-    return workout.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
+    return workout.exercises.reduce(
+      (total, exercise) => total + (exercise.seriesCount ?? exercise.sets.length), 0
+    );
+  }
+
+  hasDetailedVolume(workout: Workout): boolean {
+    return workout.exercises.every((exercise) => exercise.seriesCount == null);
   }
 
   groupSummary(workout: Workout): string {
@@ -91,10 +99,25 @@ export class HistoryPage implements OnDestroy {
     );
   }
 
-  async deleteWorkout(workout: Workout): Promise<void> {
-    if (window.confirm(`Excluir o treino em ${this.store.gymName(workout.gymId)}?`)) {
+  requestDelete(workout: Workout, dialog: HTMLDialogElement): void {
+    this.pendingDelete.set(workout);
+    dialog.showModal();
+  }
+
+  async deleteWorkout(dialog: HTMLDialogElement): Promise<void> {
+    const workout = this.pendingDelete();
+    if (!workout || this.deleting()) {
+      return;
+    }
+    this.deleting.set(true);
+    try {
       await this.store.deleteWorkout(workout.id);
       this.openWorkoutId.set(null);
+      this.clearImages();
+      dialog.close();
+      this.pendingDelete.set(null);
+    } finally {
+      this.deleting.set(false);
     }
   }
 

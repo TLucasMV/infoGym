@@ -15,7 +15,7 @@ describe('App', () => {
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.querySelector('.brand')?.textContent).toContain('INFOGYM');
+    expect(compiled.querySelector('.brand')?.textContent).toContain('BORA FRANGO!');
     expect(compiled.querySelectorAll('.bottom-nav a').length).toBe(5);
   });
 });

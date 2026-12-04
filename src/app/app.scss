@@ -32,15 +32,10 @@
 }
 
 .brand-mark {
-  display: grid;
   width: 30px;
   height: 30px;
-  place-items: center;
   border-radius: 0.5rem;
-  background: var(--red);
-  font-size: 0.66rem;
-  letter-spacing: 0;
-  box-shadow: none;
+  object-fit: cover;
 }
 
 .header-actions {

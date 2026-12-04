@@ -1,7 +1,7 @@
-# InfoGym
+# Bora Frango! (InfoGym)
 
-InfoGym is a mobile-first, offline-first workout logger built with Angular 20 and
-ASP.NET Core. Workouts, sets, gyms, exercise notes, and photos are saved to IndexedDB
+Bora Frango! is a mobile-first, offline-first workout logger built with Angular 20 and
+ASP.NET Core. Workouts, exercise summaries, gyms, notes, and photos are saved to IndexedDB
 immediately. After Google sign-in, pending records synchronize with the self-hosted API
 when the phone reconnects.
 
@@ -11,7 +11,9 @@ when the phone reconnects.
 - Select an editable muscle group after choosing the gym
 - Receive recommendations based on muscle regions not yet covered
 - Review missed groups when a new week starts on Monday
-- Log weight, repetitions, and optional RPE for multiple sets
+- Record the number of sets and maximum weight for each exercise, with optional notes
+- Get a suggested exercise for uncovered regions and a warning before finishing early
+- Review detailed set data from older workouts
 - Add session and exercise observations
 - Capture or select photos while offline
 - Search workout history and filter it by gym
@@ -36,7 +38,7 @@ to test the installed/offline shell use:
 
 ```powershell
 npm run build
-npx http-server .\dist\info-gym\browser -p 4200
+npx http-server .\dist\InfoGym\browser -p 4200
 ```
 
 Serve it through HTTPS before installing it on an actual phone.
@@ -56,7 +58,7 @@ Set these server environment variables in Coolify:
 - `ConnectionStrings__Default=Data Source=/data/infogym.db`
 
 Google client credentials are server-only. Do not put them in Angular files or commit them.
-Without these variables, every local feature still works and InfoGym reports local device
+Without these variables, every local feature still works and Bora Frango! reports local device
 mode.
 
 ## Data behavior

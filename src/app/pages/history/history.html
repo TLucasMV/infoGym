@@ -44,7 +44,10 @@
                   · {{ workout.cardio?.durationMinutes }} min
                   @if (workout.cardio?.distanceKm) { · {{ workout.cardio?.distanceKm }} km }
                 } @else {
-                  · {{ workout.exercises.length }} exercícios · {{ volume(workout) | number:'1.0-0' }} kg
+                  · {{ workout.exercises.length }} exercícios
+                  @if (hasDetailedVolume(workout)) {
+                    · {{ volume(workout) | number:'1.0-0' }} kg
+                  }
                 }
               </span>
             </span>
@@ -72,7 +75,9 @@
               } @else {
                 <div class="metrics">
                   <span><small>Duração</small><strong>{{ duration(workout) }}</strong></span>
-                  <span><small>Volume total</small><strong>{{ volume(workout) | number:'1.0-0' }} kg</strong></span>
+                  @if (hasDetailedVolume(workout)) {
+                    <span><small>Volume total</small><strong>{{ volume(workout) | number:'1.0-0' }} kg</strong></span>
+                  }
                   <span><small>Séries</small><strong>{{ totalSets(workout) }}</strong></span>
                 </div>
               }
@@ -89,6 +94,9 @@
                     </span>
                   </div>
                   <div class="logged-sets">
+                    @if (entry.seriesCount != null && entry.maxWeight != null) {
+                      <span><b>{{ entry.seriesCount }}</b> séries · carga máxima <b>{{ entry.maxWeight }} kg</b></span>
+                    }
                     @for (set of entry.sets; track set.id; let index = $index) {
                       <span>Série {{ index + 1 }} <b>{{ set.weight }} kg × {{ set.reps }}</b> @if (set.rpe) { · PER {{ set.rpe }} }</span>
                     }
@@ -113,7 +121,7 @@
                   }
                 </div>
               }
-              <button class="delete-link" (click)="deleteWorkout(workout)">Excluir treino</button>
+              <button class="delete-link" (click)="requestDelete(workout, deleteDialog)">Excluir treino</button>
             </div>
           }
         </article>
@@ -125,4 +133,19 @@
       <span>Conclua um treino para vê-lo aqui ou limpe os filtros atuais.</span>
     </div>
   }
+  <dialog #deleteDialog class="confirm-dialog" aria-labelledby="delete-title">
+    <div class="dialog-content">
+      <span class="eyebrow">EXCLUIR TREINO</span>
+      <h2 id="delete-title">Apagar este treino?</h2>
+      @if (pendingDelete(); as workout) {
+        <p>O treino de {{ workout.startedAt | date:'dd/MM/yyyy' }} em {{ store.gymName(workout.gymId) }} e suas fotos serão excluídos. Essa ação não pode ser desfeita.</p>
+      }
+      <div class="dialog-actions">
+        <button class="secondary" (click)="deleteDialog.close()" [disabled]="deleting()">Manter treino</button>
+        <button class="danger-button" (click)="deleteWorkout(deleteDialog)" [disabled]="deleting()">
+          {{ deleting() ? 'Excluindo...' : 'Sim, excluir treino' }}
+        </button>
+      </div>
+    </div>
+  </dialog>
 </section>

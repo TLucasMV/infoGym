@@ -1,5 +1,5 @@
 import { WorkoutStore } from './workout-store.service';
-import { Exercise, TrainingGroup, Workout } from './models';
+import { Exercise, isExerciseRecorded, TrainingGroup, Workout } from './models';
 
 describe('WorkoutStore recommendations', () => {
   const biceps: TrainingGroup = {
@@ -103,5 +103,72 @@ describe('WorkoutStore recommendations', () => {
 
     expect(recommendation.reason).toBe('Esse grupo ainda não foi priorizado nesta semana');
     expect(recommendation.missingRegions).toEqual(biceps.regions);
+  });
+
+  it('requires an integer set count and an explicitly entered non-negative weight', () => {
+    const entry = {
+      id: 'entry', exerciseId: inclineCurl.id, sets: [], note: '',
+      seriesCount: 3, maxWeight: null
+    };
+    expect(isExerciseRecorded(entry)).toBeFalse();
+    expect(isExerciseRecorded({ ...entry, maxWeight: 0 })).toBeTrue();
+    expect(isExerciseRecorded({ ...entry, seriesCount: 1.5, maxWeight: 10 })).toBeFalse();
+    expect(isExerciseRecorded({ ...entry, maxWeight: -1 })).toBeFalse();
+  });
+
+  it('finds missing regions independently for multiple selected groups', () => {
+    const workout = completedWorkout('2025-01-10T12:00:00.000Z', biceps.id);
+    workout.trainingGroupIds = [biceps.id, triceps.id];
+    expect(store.missingWorkoutRegions(workout)).toEqual([
+      { group: biceps, regions: ['Cabeça curta', 'Braquial'] },
+      { group: triceps, regions: triceps.regions }
+    ]);
+  });
+
+  it('does not count incomplete exercises and recommends a missing region', () => {
+    const shortCurl: Exercise = { ...inclineCurl, id: 'short-curl', targetRegions: ['Cabeça curta'] };
+    store.exercises.set([inclineCurl, shortCurl]);
+    const workout = completedWorkout('2025-01-10T12:00:00.000Z', biceps.id);
+    workout.exercises[0] = {
+      ...workout.exercises[0], sets: [], seriesCount: 3, maxWeight: null
+    };
+    expect(store.missingWorkoutRegions(workout)[0].regions).toEqual(biceps.regions);
+    workout.exercises[0].maxWeight = 0;
+    expect(store.nextWorkoutExercise(workout)).toEqual({
+      exercise: shortCurl,
+      group: biceps,
+      regions: ['Cabeça curta', 'Braquial'],
+      nextGroup: false
+    });
+  });
+
+  it('suggests another group only after the selected group is covered', () => {
+    const allBiceps: Exercise = { ...inclineCurl, targetRegions: biceps.regions };
+    const tricepsExercise: Exercise = {
+      ...inclineCurl, id: 'triceps-exercise', trainingGroupIds: [triceps.id],
+      targetRegions: ['Cabeça lateral']
+    };
+    store.exercises.set([allBiceps, tricepsExercise]);
+    const workout = completedWorkout('2025-01-10T12:00:00.000Z', biceps.id);
+    expect(store.nextWorkoutExercise(workout)).toEqual({
+      exercise: tricepsExercise,
+      group: triceps,
+      regions: triceps.regions,
+      nextGroup: true
+    });
+  });
+
+  it('does not recommend a different group when missing regions have no available exercise', () => {
+    const tricepsExercise: Exercise = {
+      ...inclineCurl, id: 'triceps-exercise', trainingGroupIds: [triceps.id],
+      targetRegions: ['Cabeça lateral']
+    };
+    store.exercises.set([inclineCurl, tricepsExercise]);
+    const workout = completedWorkout('2025-01-10T12:00:00.000Z', biceps.id);
+    expect(store.nextWorkoutExercise(workout)).toEqual({
+      group: biceps,
+      regions: ['Cabeça curta', 'Braquial'],
+      nextGroup: false
+    });
   });
 });
