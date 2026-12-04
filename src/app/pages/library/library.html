@@ -1,0 +1,180 @@
+<section class="library-page">
+  <header>
+    <div>
+      <span class="eyebrow">CATÁLOGO DE EXERCÍCIOS</span>
+      <h1>Biblioteca de movimentos</h1>
+    </div>
+    <div class="header-actions">
+      <button class="secondary compact" (click)="managingGroups.set(!managingGroups())">
+        Editar grupos
+      </button>
+      <button class="primary compact" (click)="adding.set(!adding())">
+        <span aria-hidden="true">+</span>
+        Novo exercício
+      </button>
+    </div>
+  </header>
+
+  @if (managingGroups()) {
+    <section class="group-manager panel">
+      <div class="manager-title">
+        <div>
+          <h2>Grupos musculares</h2>
+          <p>Edite os grupos usados para filtrar treinos e recomendar regiões pendentes.</p>
+        </div>
+        <button class="secondary compact" (click)="newGroup()">Novo grupo</button>
+      </div>
+      <div class="group-list">
+        @for (group of store.trainingGroups(); track group.id) {
+          <button class="group-row" (click)="editGroup(group.id)">
+            <span>
+              <strong>{{ group.name }}</strong>
+              <small>{{ group.regions.join(' · ') }}</small>
+            </span>
+            <span>Editar</span>
+          </button>
+        }
+      </div>
+      @if (editingGroupId() !== null) {
+        <div class="group-form">
+          <label>
+            Nome do grupo
+            <input [ngModel]="groupName()" (ngModelChange)="groupName.set($event)" />
+          </label>
+          <label>
+            Regiões
+            <input
+              placeholder="Separe por vírgulas"
+              [ngModel]="groupRegions()"
+              (ngModelChange)="groupRegions.set($event)"
+            />
+          </label>
+          <div class="form-actions">
+            <button class="secondary" (click)="editingGroupId.set(null)">Cancelar</button>
+            <button class="primary" (click)="saveGroup()">Salvar grupo</button>
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  @if (adding()) {
+    <section class="new-exercise panel">
+      <div>
+        <h2>Criar exercício</h2>
+        <p>Exercícios personalizados são salvos offline e ficam prontos para uso imediato.</p>
+      </div>
+      <label>
+        Nome do exercício
+        <input
+          placeholder="Ex.: Supino inclinado no Smith"
+          [ngModel]="name()"
+          (ngModelChange)="name.set($event)"
+        />
+      </label>
+      <div class="two-columns">
+        <label>
+          Movimento
+          <select [ngModel]="movement()" (ngModelChange)="movement.set($event)">
+            <option value="push">Empurrar</option>
+            <option value="pull">Puxar</option>
+            <option value="legs">Pernas</option>
+            <option value="core">Abdômen</option>
+          </select>
+        </label>
+        <label>
+          Equipamento
+          <input
+            placeholder="Opcional"
+            [ngModel]="equipment()"
+            (ngModelChange)="equipment.set($event)"
+          />
+        </label>
+      </div>
+      <label>
+        Grupo principal do exercício
+        <select
+          [ngModel]="selectedTrainingGroup()"
+          (ngModelChange)="selectTrainingGroup($event)"
+        >
+          <option value="">Selecione um grupo</option>
+          @for (group of store.trainingGroups(); track group.id) {
+            <option [value]="group.id">{{ group.name }}</option>
+          }
+        </select>
+      </label>
+      @if (store.trainingGroup(selectedTrainingGroup()); as group) {
+        <div>
+          <span class="field-label">Regiões que este exercício trabalha</span>
+          <div class="muscle-chips">
+            @for (region of group.regions; track region) {
+              <button
+                class="chip"
+                [class.selected]="selectedTargets().has(region)"
+                (click)="toggleTarget(region)"
+              >{{ region }}</button>
+            }
+          </div>
+        </div>
+      }
+      <div>
+        <span class="field-label">Músculos trabalhados</span>
+        <div class="muscle-chips">
+          @for (muscle of muscles; track muscle) {
+            <button
+              class="chip"
+              [class.selected]="selectedMuscles().has(muscle)"
+              (click)="toggleMuscle(muscle)"
+            >{{ prettyMuscle(muscle) }}</button>
+          }
+        </div>
+      </div>
+      @if (error()) {
+        <p class="form-error">{{ error() }}</p>
+      }
+      <div class="form-actions">
+        <button class="secondary" (click)="adding.set(false)">Cancelar</button>
+        <button class="primary" (click)="saveExercise()">Salvar exercício</button>
+      </div>
+    </section>
+  }
+
+  <div class="library-tools panel">
+    <input
+      type="search"
+      placeholder="Encontrar exercício"
+      [ngModel]="query()"
+      (ngModelChange)="query.set($event)"
+    />
+    <div class="muscle-chips">
+      <button class="chip" [class.selected]="!muscleFilter()" (click)="muscleFilter.set('')">Todos</button>
+      @for (muscle of muscles; track muscle) {
+        <button
+          class="chip"
+          [class.selected]="muscleFilter() === muscle"
+          (click)="muscleFilter.set(muscle)"
+        >{{ prettyMuscle(muscle) }}</button>
+      }
+    </div>
+  </div>
+
+  <div class="results-count">{{ filteredExercises().length }} exercícios</div>
+  <div class="exercise-list">
+    @for (exercise of filteredExercises(); track exercise.id) {
+      <article class="library-card panel">
+        <span class="movement-mark">{{ exercise.movement.slice(0, 1) }}</span>
+        <div class="exercise-copy">
+          <strong>{{ exercise.name }}</strong>
+          <div>
+            @for (region of exercise.targetRegions ?? exercise.muscleGroups; track region) {
+              <span>{{ exercise.targetRegions ? region : prettyMuscle(region) }}</span>
+            }
+          </div>
+        </div>
+        @if (exercise.custom) {
+          <small>Personalizado</small>
+        }
+      </article>
+    }
+  </div>
+</section>

@@ -1,0 +1,90 @@
+<section class="home-page">
+  <div class="hero">
+    <div>
+      <span class="eyebrow">INFOGYM</span>
+      <h1>{{ store.activeWorkout() ? 'Continue de onde parou.' : 'Pronto para treinar?' }}</h1>
+      <p>{{ store.activeWorkout() ? 'Seu treino está salvo neste aparelho.' : 'Registre cada série sem interromper seu ritmo.' }}</p>
+    </div>
+    <a class="primary start-button" routerLink="/workout">
+      <span>{{ store.activeWorkout() ? 'Continuar treino' : 'Começar treino' }}</span>
+      <span aria-hidden="true">→</span>
+    </a>
+  </div>
+
+  @if (recommendation().isMonday) {
+    <section class="recommendation report">
+      <div class="recommendation-icon">↺</div>
+      <div>
+        <span class="eyebrow">FECHAMENTO SEMANAL</span>
+        <h2>Semana nova, sem cobrança.</h2>
+        @if (recommendation().missingRegions.length) {
+          <p>Na semana passada, ainda ficaram:</p>
+          <div class="region-list">
+            @for (group of recommendation().missingRegions; track group) {
+              <span>{{ group }}</span>
+            }
+          </div>
+        } @else {
+          <p>Todos os grupos passaram pelo treino na semana anterior.</p>
+        }
+      </div>
+    </section>
+  } @else {
+    <section class="recommendation">
+      <div class="recommendation-icon">→</div>
+      <div>
+        <span class="eyebrow">PRÓXIMO FOCO</span>
+        @if (recommendation().group; as group) {
+          <h2>Seu próximo treino deve ser {{ group.name }}.</h2>
+          <p>{{ recommendation().reason }}.</p>
+          <div class="region-list">
+            @for (region of recommendation().missingRegions; track region) {
+              <span>{{ region }}</span>
+            }
+          </div>
+        } @else {
+          <h2>Cadastre um grupo para receber recomendações.</h2>
+        }
+      </div>
+    </section>
+  }
+
+  <section class="recent">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">HISTÓRICO</span>
+        <h2>Treinos recentes</h2>
+      </div>
+      <a routerLink="/history">Ver todos</a>
+    </div>
+    @if (store.completedWorkouts().length) {
+      <div class="workout-list">
+        @for (workout of store.completedWorkouts().slice(0, 3); track workout.id) {
+          <a class="workout-card" routerLink="/history">
+            <div class="date-box">
+              <strong>{{ workout.startedAt | date:'dd' }}</strong>
+              <span>{{ workout.startedAt | date:'MMM' }}</span>
+            </div>
+            <div class="workout-copy">
+              <strong>{{ store.gymName(workout.gymId) }}</strong>
+              <span>
+                @if (workout.kind === 'cardio') {
+                  Cardio · {{ workout.cardio?.type | titlecase }} · {{ workout.cardio?.durationMinutes }} min
+                } @else {
+                  {{ strengthGroups(workout) }}
+                  · {{ workout.exercises.length }} {{ workout.exercises.length === 1 ? 'exercício' : 'exercícios' }}
+                }
+              </span>
+            </div>
+            <span class="chevron" aria-hidden="true">›</span>
+          </a>
+        }
+      </div>
+    } @else {
+      <div class="empty-state">
+        <strong>Nenhum treino concluído</strong>
+        <span>Finalize seu primeiro treino para começar seu histórico.</span>
+      </div>
+    }
+  </section>
+</section>

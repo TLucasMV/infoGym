@@ -1,0 +1,144 @@
+.home-page {
+  display: grid;
+  gap: 1.4rem;
+  padding-top: 0.4rem;
+}
+
+.hero {
+  display: grid;
+  gap: 1.1rem;
+  padding-bottom: 1.2rem;
+  border-bottom: 1px solid var(--border);
+
+  h1 {
+    max-width: 15ch;
+    margin: 0.4rem 0 0.45rem;
+    font-size: clamp(1.75rem, 7vw, 2.2rem);
+    line-height: 1.06;
+  }
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.86rem;
+  }
+}
+
+.start-button {
+  min-height: 48px;
+  justify-content: space-between;
+  padding: 0 1rem;
+  font-size: 0.88rem;
+}
+
+.recommendation {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.8rem;
+  padding-bottom: 1.2rem;
+  border-bottom: 1px solid var(--border);
+
+  h2 {
+    margin: 0.2rem 0 0.35rem;
+    font-size: 1.12rem;
+    line-height: 1.25;
+  }
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+}
+
+.recommendation-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: #29191c;
+  color: var(--red-bright);
+  font-weight: 800;
+}
+
+.region-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.7rem;
+
+  span {
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: #c7c3c8;
+    font-size: 0.66rem;
+  }
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+
+  h2 {
+    margin: 0.15rem 0 0;
+    font-size: 1rem;
+  }
+
+  a {
+    color: var(--red-bright);
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+}
+
+.workout-list {
+  display: grid;
+}
+
+.workout-card {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.date-box {
+  display: grid;
+  width: 38px;
+  text-align: center;
+
+  strong {
+    font-size: 0.95rem;
+    line-height: 1;
+  }
+
+  span {
+    margin-top: 0.18rem;
+    color: var(--muted);
+    font-size: 0.56rem;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+}
+
+.workout-copy {
+  display: grid;
+  gap: 0.16rem;
+  flex: 1;
+
+  span {
+    color: var(--muted);
+    font-size: 0.7rem;
+  }
+}
+
+.chevron {
+  color: #696269;
+  font-size: 1.2rem;
+}

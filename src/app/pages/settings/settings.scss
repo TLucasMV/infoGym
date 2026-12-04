@@ -1,0 +1,115 @@
+.settings-page {
+  display: grid;
+  gap: 0.9rem;
+}
+
+header {
+  h1 {
+    margin: 0.15rem 0 0.4rem;
+    font-size: 1.75rem;
+  }
+
+  p {
+    max-width: 40rem;
+    margin: 0;
+    color: var(--muted);
+  }
+}
+
+.account-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.8rem;
+
+  > button {
+    grid-column: 1 / -1;
+  }
+}
+
+.status-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border: 1px solid #633035;
+  border-radius: 50%;
+  background: #281b1e;
+  color: #e8afb4;
+  font-weight: 900;
+
+  &.connected {
+    border-color: rgb(64 190 128 / 45%);
+    background: rgb(33 130 83 / 18%);
+    color: var(--green);
+  }
+}
+
+.account-copy {
+  h2,
+  p {
+    margin: 0;
+  }
+
+  p {
+    margin-top: 0.25rem;
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+}
+
+.sync-card,
+.data-card {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.section-title,
+.data-row,
+.sync-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.section-title h2 {
+  margin: 0.15rem 0 0;
+  font-size: 1rem;
+}
+
+.online-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 5px rgb(64 190 128 / 10%);
+
+  &.offline {
+    background: var(--red-bright);
+    box-shadow: 0 0 0 5px rgb(202 39 52 / 10%);
+  }
+}
+
+.sync-stat,
+.data-row {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.78rem;
+
+  strong {
+    color: var(--text);
+  }
+}
+
+.sync-error {
+  color: #f07881;
+  font-size: 0.75rem;
+}
+
+.action-message,
+.data-card p {
+  color: var(--muted);
+  font-size: 0.72rem;
+}

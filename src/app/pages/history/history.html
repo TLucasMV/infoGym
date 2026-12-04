@@ -1,0 +1,128 @@
+<section class="history-page">
+  <header>
+    <span class="eyebrow">SUA EVOLUÇÃO</span>
+    <h1>Histórico de treinos</h1>
+  </header>
+
+  <div class="filters panel">
+    <label class="search-field">
+      Buscar
+      <input
+        type="search"
+        placeholder="Exercício, observação..."
+        [ngModel]="query()"
+        (ngModelChange)="query.set($event)"
+      />
+    </label>
+    <label>
+      Academia
+      <select [ngModel]="gymFilter()" (ngModelChange)="gymFilter.set($event)">
+        <option value="">Todas as academias</option>
+        @for (gym of store.gyms(); track gym.id) {
+          <option [value]="gym.id">{{ gym.name }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  @if (filteredWorkouts().length) {
+    <div class="results-count">{{ filteredWorkouts().length }} sessões concluídas</div>
+    <div class="history-list">
+      @for (workout of filteredWorkouts(); track workout.id) {
+        <article class="history-card panel" [class.open]="openWorkoutId() === workout.id">
+          <button class="history-summary" (click)="toggleWorkout(workout)">
+            <span class="calendar">
+              <strong>{{ workout.startedAt | date:'dd' }}</strong>
+              <small>{{ workout.startedAt | date:'MMM' }}</small>
+            </span>
+            <span class="summary-copy">
+              <strong>{{ store.gymName(workout.gymId) }}</strong>
+              <small>{{ workout.startedAt | date:'EEEE · h:mm a' }}</small>
+              <span>
+                {{ groupSummary(workout) }}
+                @if (workout.kind === 'cardio') {
+                  · {{ workout.cardio?.durationMinutes }} min
+                  @if (workout.cardio?.distanceKm) { · {{ workout.cardio?.distanceKm }} km }
+                } @else {
+                  · {{ workout.exercises.length }} exercícios · {{ volume(workout) | number:'1.0-0' }} kg
+                }
+              </span>
+            </span>
+            <span class="expand">{{ openWorkoutId() === workout.id ? '−' : '+' }}</span>
+          </button>
+
+          @if (openWorkoutId() === workout.id) {
+            <div class="history-details">
+              @if (workout.kind === 'cardio') {
+                <div class="metrics cardio-metrics">
+                  <span><small>Duração</small><strong>{{ workout.cardio?.durationMinutes }} min</strong></span>
+                  @if (workout.cardio?.distanceKm) {
+                    <span><small>Distância</small><strong>{{ workout.cardio?.distanceKm }} km</strong></span>
+                  }
+                  @if (workout.cardio?.calories) {
+                    <span><small>Calorias</small><strong>{{ workout.cardio?.calories }}</strong></span>
+                  }
+                  @if (workout.cardio?.averageHeartRate) {
+                    <span><small>FC média</small><strong>{{ workout.cardio?.averageHeartRate }} bpm</strong></span>
+                  }
+                  @if (workout.cardio?.intensity) {
+                    <span><small>Intensidade</small><strong>{{ workout.cardio?.intensity | titlecase }}</strong></span>
+                  }
+                </div>
+              } @else {
+                <div class="metrics">
+                  <span><small>Duração</small><strong>{{ duration(workout) }}</strong></span>
+                  <span><small>Volume total</small><strong>{{ volume(workout) | number:'1.0-0' }} kg</strong></span>
+                  <span><small>Séries</small><strong>{{ totalSets(workout) }}</strong></span>
+                </div>
+              }
+
+              @if (workout.kind !== 'cardio') {
+              @for (entry of workout.exercises; track entry.id) {
+                <section class="logged-exercise">
+                  <div class="logged-title">
+                    <strong>{{ store.exerciseName(entry.exerciseId) }}</strong>
+                    <span>
+                      @for (muscle of store.exercise(entry.exerciseId)?.muscleGroups ?? []; track muscle) {
+                        {{ prettyMuscle(muscle) }}
+                      }
+                    </span>
+                  </div>
+                  <div class="logged-sets">
+                    @for (set of entry.sets; track set.id; let index = $index) {
+                      <span>Série {{ index + 1 }} <b>{{ set.weight }} kg × {{ set.reps }}</b> @if (set.rpe) { · PER {{ set.rpe }} }</span>
+                    }
+                  </div>
+                  @if (entry.note) {
+                    <p class="note">{{ entry.note }}</p>
+                  }
+                </section>
+              }
+              }
+
+              @if (workout.note) {
+                <div class="session-note">
+                  <small>Observação da sessão</small>
+                  <p>{{ workout.note }}</p>
+                </div>
+              }
+              @if (imageUrls().length) {
+                <div class="photo-grid">
+                  @for (url of imageUrls(); track url) {
+                    <img [src]="url" alt="Anexo salvo do treino" />
+                  }
+                </div>
+              }
+              <button class="delete-link" (click)="deleteWorkout(workout)">Excluir treino</button>
+            </div>
+          }
+        </article>
+      }
+    </div>
+  } @else {
+    <div class="empty-state">
+      <strong>Nenhum treino encontrado.</strong>
+      <span>Conclua um treino para vê-lo aqui ou limpe os filtros atuais.</span>
+    </div>
+  }
+</section>

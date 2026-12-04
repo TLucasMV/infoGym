@@ -1,0 +1,111 @@
+import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { Workout } from '../../core/models';
+import { WorkoutStore } from '../../core/workout-store.service';
+import { muscleLabel } from '../../core/labels';
+
+@Component({
+  selector: 'app-history',
+  imports: [CommonModule, FormsModule],
+  templateUrl: './history.html',
+  styleUrl: './history.scss'
+})
+export class HistoryPage implements OnDestroy {
+  readonly store = inject(WorkoutStore);
+  readonly gymFilter = signal('');
+  readonly query = signal('');
+  readonly openWorkoutId = signal<string | null>(null);
+  readonly imageUrls = signal<string[]>([]);
+
+  readonly filteredWorkouts = computed(() => {
+    const gymId = this.gymFilter();
+    const query = this.query().trim().toLowerCase();
+    return this.store.completedWorkouts().filter((workout) => {
+      const gymMatches = !gymId || workout.gymId === gymId;
+      const queryMatches =
+        !query ||
+        workout.note.toLowerCase().includes(query) ||
+        workout.cardio?.type.toLowerCase().includes(query) ||
+        workout.exercises.some((entry) =>
+          this.store.exerciseName(entry.exerciseId).toLowerCase().includes(query)
+        );
+      return gymMatches && queryMatches;
+    });
+  });
+
+  ngOnDestroy(): void {
+    this.clearImages();
+  }
+
+  async toggleWorkout(workout: Workout): Promise<void> {
+    if (this.openWorkoutId() === workout.id) {
+      this.openWorkoutId.set(null);
+      this.clearImages();
+      return;
+    }
+    this.openWorkoutId.set(workout.id);
+    this.clearImages();
+    const images = await this.store.imagesForWorkout(workout.id);
+    if (this.openWorkoutId() === workout.id) {
+      this.imageUrls.set(images.map((image) => URL.createObjectURL(image.blob)));
+    }
+  }
+
+  volume(workout: Workout): number {
+    return workout.exercises.reduce(
+      (workoutTotal, exercise) =>
+        workoutTotal +
+        exercise.sets.reduce((setTotal, set) => setTotal + set.weight * set.reps, 0),
+      0
+    );
+  }
+
+  duration(workout: Workout): string {
+    if (!workout.endedAt) {
+      return '—';
+    }
+    const minutes = Math.max(
+      1,
+      Math.round(
+        (new Date(workout.endedAt).getTime() - new Date(workout.startedAt).getTime()) /
+          60000
+      )
+    );
+    return `${minutes} min`;
+  }
+
+  totalSets(workout: Workout): number {
+    return workout.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
+  }
+
+  groupSummary(workout: Workout): string {
+    if (workout.kind === 'cardio') {
+      return `Cardio · ${workout.cardio?.type ?? 'Atividade'}`;
+    }
+    return (
+      workout.trainingGroupIds
+        ?.map((id) => this.store.trainingGroup(id)?.name)
+        .filter(Boolean)
+        .join(' + ') || 'Treino livre'
+    );
+  }
+
+  async deleteWorkout(workout: Workout): Promise<void> {
+    if (window.confirm(`Excluir o treino em ${this.store.gymName(workout.gymId)}?`)) {
+      await this.store.deleteWorkout(workout.id);
+      this.openWorkoutId.set(null);
+    }
+  }
+
+  prettyMuscle(muscle: string): string {
+    return muscleLabel(muscle);
+  }
+
+  private clearImages(): void {
+    for (const url of this.imageUrls()) {
+      URL.revokeObjectURL(url);
+    }
+    this.imageUrls.set([]);
+  }
+}

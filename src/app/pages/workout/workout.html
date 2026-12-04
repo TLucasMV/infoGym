@@ -1,0 +1,364 @@
+<section class="workout-page">
+  @if (!localWorkout()) {
+    <div class="start-workout">
+      <span class="eyebrow">NOVA SESSÃO</span>
+      <h1>O que vamos registrar?</h1>
+      <p>Selecione a academia para encontrar este treino e considerar os equipamentos disponíveis.</p>
+
+      <div class="session-types">
+        <button
+          class="secondary"
+          [class.selected]="sessionMode() === 'strength'"
+          (click)="selectSessionMode('strength')"
+        >Musculação</button>
+        <button
+          class="secondary"
+          [class.selected]="sessionMode() === 'cardio'"
+          (click)="selectSessionMode('cardio')"
+        >Cardio</button>
+      </div>
+
+      <label>
+        Academia
+        <select [ngModel]="selectedGym()" (ngModelChange)="selectedGym.set($event)">
+          @for (gym of store.gyms(); track gym.id) {
+            <option [value]="gym.id">{{ gym.name }}</option>
+          }
+        </select>
+      </label>
+      @if (sessionMode() === 'strength') {
+        <label>
+          Grupos musculares
+        </label>
+        <div class="group-chips">
+          @for (group of store.trainingGroups(); track group.id) {
+            <button
+              class="chip"
+              [class.selected]="selectedTrainingGroups().has(group.id)"
+              (click)="toggleTrainingGroup(group.id)"
+            >{{ group.name }}</button>
+          }
+        </div>
+        @if (selectedTrainingGroups().size) {
+          <p class="group-focus">
+            Selecione uma ou mais regiões. Você poderá adicionar outro grupo durante o treino.
+          </p>
+        }
+      }
+      <div class="or"><span>ou adicione uma academia</span></div>
+      <label>
+        Nome da academia
+        <input
+          type="text"
+          placeholder="Ex.: Academia do hotel"
+          [ngModel]="newGym()"
+          (ngModelChange)="newGym.set($event)"
+        />
+      </label>
+      <button
+        class="primary"
+        [disabled]="busy() || !selectedGym() || (sessionMode() === 'strength' && !selectedTrainingGroups().size)"
+        (click)="startWorkout()"
+      >
+        {{ busy() ? 'Salvando...' : 'Iniciar treino' }}
+      </button>
+    </div>
+  } @else {
+    <header class="workout-header">
+      <div>
+        <span class="eyebrow">TREINO ATIVO · SALVO NO APARELHO</span>
+        <h1>{{ store.gymName(localWorkout()!.gymId) }}</h1>
+        @if (localWorkout()!.kind === 'cardio') {
+          <span class="active-group">Cardio · {{ localWorkout()!.cardio?.type | titlecase }}</span>
+        } @else {
+          <span class="active-group">{{ trainingGroupName() }}</span>
+        }
+      </div>
+      @if (localWorkout()!.kind !== 'cardio') {
+        <div class="set-progress">{{ completedSets() }}/{{ totalSets() }} séries</div>
+      }
+    </header>
+
+    @if (localWorkout()!.kind !== 'cardio') {
+      <div class="add-group-control">
+        <button class="secondary compact" (click)="showMoreGroups.set(!showMoreGroups())">
+          {{ showMoreGroups() ? 'Fechar grupos' : '+ Adicionar grupos' }}
+        </button>
+      </div>
+      @if (showMoreGroups()) {
+        <div class="active-group-picker">
+          <span>Adicionar à sessão</span>
+          <div class="group-chips">
+        @for (group of store.trainingGroups(); track group.id) {
+          <button
+            class="chip"
+            [class.selected]="localWorkout()!.trainingGroupIds?.includes(group.id)"
+            (click)="toggleActiveGroup(group.id)"
+          >{{ group.name }}</button>
+        }
+          </div>
+        </div>
+      }
+    }
+
+    @if (localWorkout()!.kind === 'cardio') {
+      <section class="cardio-card panel">
+        <div>
+          <span class="eyebrow">SESSÃO CARDIO</span>
+          <h2>Registre sua atividade</h2>
+        </div>
+        <label>
+          Modalidade
+          <select
+            [(ngModel)]="localWorkout()!.cardio!.type"
+            (change)="queueSave()"
+          >
+            <option value="caminhada">Caminhada</option>
+            <option value="corrida">Corrida</option>
+            <option value="bicicleta">Bicicleta</option>
+            <option value="eliptico">Elíptico</option>
+            <option value="remador">Remador</option>
+            <option value="escada">Escada</option>
+            <option value="outro">Outro</option>
+          </select>
+        </label>
+        <div class="cardio-grid">
+          <label>
+            Duração (min)
+            <input
+              type="number"
+              min="1"
+              inputmode="decimal"
+              [(ngModel)]="localWorkout()!.cardio!.durationMinutes"
+              (change)="queueSave()"
+            />
+          </label>
+          <label>
+            Distância (km)
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              inputmode="decimal"
+              [(ngModel)]="localWorkout()!.cardio!.distanceKm"
+              (change)="queueSave()"
+            />
+          </label>
+          <label>
+            Calorias
+            <input
+              type="number"
+              min="0"
+              inputmode="numeric"
+              [(ngModel)]="localWorkout()!.cardio!.calories"
+              (change)="queueSave()"
+            />
+          </label>
+          <label>
+            FC média
+            <input
+              type="number"
+              min="0"
+              inputmode="numeric"
+              [(ngModel)]="localWorkout()!.cardio!.averageHeartRate"
+              (change)="queueSave()"
+            />
+          </label>
+        </div>
+        <label>
+          Intensidade
+          <select [(ngModel)]="localWorkout()!.cardio!.intensity" (change)="queueSave()">
+            <option value="leve">Leve</option>
+            <option value="moderada">Moderada</option>
+            <option value="intensa">Intensa</option>
+          </select>
+        </label>
+      </section>
+    }
+
+    @if (localWorkout()!.kind !== 'cardio') {
+    @for (entry of localWorkout()!.exercises; track entry.id; let exerciseIndex = $index) {
+      <article class="exercise-card panel">
+        <div class="exercise-title">
+          <span class="exercise-index">{{ exerciseIndex + 1 }}</span>
+          <div>
+            <h2>{{ store.exerciseName(entry.exerciseId) }}</h2>
+            <small>{{ exerciseHistory(entry.exerciseId) }}</small>
+          </div>
+          <button class="icon-button danger" aria-label="Remover exercício" (click)="removeExercise(entry)">×</button>
+        </div>
+
+        <div class="set-table">
+          <div class="set-head">
+            <span>Série</span><span>kg</span><span>Reps</span><span>PER</span><span>Feito</span>
+          </div>
+          @for (set of entry.sets; track set.id; let setIndex = $index) {
+            <div class="set-row" [class.done]="set.completed">
+              <span class="set-number">{{ setIndex + 1 }}</span>
+              <input
+                aria-label="Carga em quilogramas"
+                type="number"
+                inputmode="decimal"
+                min="0"
+                step="0.5"
+                [(ngModel)]="set.weight"
+                (change)="queueSave()"
+              />
+              <input
+                aria-label="Repetições"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                [(ngModel)]="set.reps"
+                (change)="queueSave()"
+              />
+              <input
+                aria-label="PER"
+                type="number"
+                inputmode="decimal"
+                min="1"
+                max="10"
+                step="0.5"
+                placeholder="—"
+                [(ngModel)]="set.rpe"
+                (change)="queueSave()"
+              />
+              <button
+                class="set-check"
+                [class.checked]="set.completed"
+                aria-label="Marcar série concluída"
+                (click)="toggleSet(set)"
+              >✓</button>
+              @if (entry.sets.length > 1) {
+                <button class="remove-set" aria-label="Remover série" (click)="removeSet(entry, set)">×</button>
+              }
+            </div>
+          }
+        </div>
+        <button class="secondary compact" (click)="addSet(entry)">+ Adicionar série</button>
+        <label>
+          Observação do exercício
+          <textarea
+            rows="2"
+            placeholder="Execução, diferenças do equipamento, dor..."
+            [(ngModel)]="entry.note"
+            (change)="queueSave()"
+          ></textarea>
+        </label>
+      </article>
+    }
+
+    @if (showExercisePicker()) {
+      <section class="exercise-picker panel">
+        <div class="picker-title">
+          <h2>Escolha um exercício</h2>
+          <button class="icon-button" (click)="showExercisePicker.set(false)">×</button>
+        </div>
+        <input
+          type="search"
+          placeholder="Buscar exercício"
+          [ngModel]="exerciseQuery()"
+          (ngModelChange)="exerciseQuery.set($event)"
+        />
+        @if (missingRegions().length) {
+          <p class="focus-tip">
+            <strong>Priorize agora:</strong> {{ missingRegions().join(' · ') }}
+          </p>
+        }
+        @if (creatingExercise()) {
+          <div class="quick-exercise-form">
+            <h3>Novo exercício</h3>
+            <label>
+              Nome
+              <input
+                placeholder="Ex.: Pulldown unilateral"
+                [ngModel]="newExerciseName()"
+                (ngModelChange)="newExerciseName.set($event)"
+              />
+            </label>
+            <label>
+              Grupo
+              <select
+                [ngModel]="newExerciseGroup()"
+                (ngModelChange)="newExerciseGroup.set($event); newExerciseRegion.set('')"
+              >
+                @for (group of store.trainingGroups(); track group.id) {
+                  <option [value]="group.id">{{ group.name }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              Região principal
+              <select
+                [ngModel]="newExerciseRegion()"
+                (ngModelChange)="newExerciseRegion.set($event)"
+              >
+                <option value="">Selecione</option>
+                @for (region of regionsForQuickGroup(); track region) {
+                  <option [value]="region">{{ region }}</option>
+                }
+              </select>
+            </label>
+            @if (quickError()) {
+              <p class="form-error">{{ quickError() }}</p>
+            }
+            <div class="form-actions">
+              <button class="secondary" (click)="creatingExercise.set(false)">Cancelar</button>
+              <button class="primary" (click)="createExerciseInWorkout()">Criar e adicionar</button>
+            </div>
+          </div>
+        } @else {
+          <button class="quick-create secondary" (click)="openQuickExercise()">
+            + Criar novo exercício
+          </button>
+        }
+        <div class="exercise-options">
+          @for (exercise of filteredExercises(); track exercise.id) {
+            <button class="exercise-option" (click)="addExercise(exercise.id)">
+              <span>
+                <strong>{{ exercise.name }}</strong>
+                <small>{{ exercise.targetRegions?.join(' · ') || exercise.muscleGroups.join(' · ') }}</small>
+              </span>
+              <span>+</span>
+            </button>
+          } @empty {
+            <p>Nenhum exercício encontrado. Adicione-o primeiro na biblioteca.</p>
+          }
+        </div>
+      </section>
+    } @else {
+      <button class="add-exercise secondary" (click)="showExercisePicker.set(true)">+ Adicionar exercício</button>
+    }
+    }
+
+    <section class="workout-notes panel">
+      <label>
+        Observações da sessão
+        <textarea
+          rows="3"
+          placeholder="Como foi o treino?"
+          [(ngModel)]="localWorkout()!.note"
+          (change)="queueSave()"
+        ></textarea>
+      </label>
+      <div class="photo-head">
+        <strong>Fotos de evolução</strong>
+        <label class="photo-button">
+          + Adicionar foto
+          <input type="file" accept="image/*" capture="environment" (change)="attachPhoto($event)" />
+        </label>
+      </div>
+      @if (imageUrls().length) {
+        <div class="photo-grid">
+          @for (url of imageUrls(); track url) {
+            <img [src]="url" alt="Anexo do treino" />
+          }
+        </div>
+      }
+    </section>
+
+    <button class="finish-button primary" [disabled]="busy()" (click)="finishWorkout()">
+      Finalizar treino
+    </button>
+  }
+</section>
