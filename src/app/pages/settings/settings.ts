@@ -1,5 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { SyncService } from '../../core/sync.service';
 import { WorkoutStore } from '../../core/workout-store.service';
 
@@ -14,6 +16,28 @@ export class SettingsPage {
   readonly sync = inject(SyncService);
   readonly busy = signal(false);
   readonly actionMessage = signal('');
+
+  constructor() {
+    const route = inject(ActivatedRoute);
+    let rendered = false;
+    route.fragment.pipe(takeUntilDestroyed()).subscribe((fragment) => {
+      if (rendered && fragment === 'install-guide') {
+        this.focusInstallGuide();
+      }
+    });
+    afterNextRender(() => {
+      rendered = true;
+      if (route.snapshot.fragment === 'install-guide') {
+        this.focusInstallGuide();
+      }
+    });
+  }
+
+  private focusInstallGuide(): void {
+    const guide = document.getElementById('install-guide');
+    guide?.scrollIntoView();
+    guide?.focus({ preventScroll: true });
+  }
 
   async signIn(): Promise<void> {
     this.busy.set(true);

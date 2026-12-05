@@ -29,6 +29,18 @@
     </div>
   </header>
 
+  @if (!installGuide.installedMode() && !installGuide.dismissed()) {
+    <aside class="install-notice" aria-label="Instalar Bora Frango">
+      <img src="icons/icon-96x96.png" alt="" />
+      <div>
+        <strong>Bora levar o treino no bolso?</strong>
+        <span>Adicione o Bora Frango! à tela inicial.</span>
+        <a routerLink="/settings" fragment="install-guide" (click)="installGuide.dismiss()">Como instalar</a>
+      </div>
+      <button type="button" class="icon-button" aria-label="Dispensar aviso de instalação" (click)="installGuide.dismiss()">×</button>
+    </aside>
+  }
+
   <main>
     <router-outlet />
   </main>

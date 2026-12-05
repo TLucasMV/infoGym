@@ -91,6 +91,52 @@
   font-weight: 800;
 }
 
+.install-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: min(100% - 2rem, 760px);
+  margin: 1rem auto 0;
+  padding: 0.8rem;
+  border: 1px solid #784527;
+  border-radius: 0.85rem;
+  background: #261b17;
+
+  img {
+    width: 44px;
+    height: 44px;
+    border-radius: 0.55rem;
+  }
+
+  div {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: 0.3rem;
+  }
+
+  strong {
+    font-size: 0.85rem;
+  }
+
+  span {
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  a {
+    justify-self: start;
+    padding: 0.35rem 0;
+    color: var(--red-bright);
+    font-size: 0.75rem;
+    font-weight: 800;
+  }
+
+  button {
+    flex-shrink: 0;
+  }
+}
+
 main {
   width: min(100% - 2rem, 760px);
   margin: 0 auto;
