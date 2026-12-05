@@ -11,7 +11,11 @@ import {
   WorkoutExercise,
   WorkoutSet
 } from './models';
-import { seedExercises, seedGyms, seedTrainingGroups } from './seed-data';
+import {
+  legacyExercises, legacyTrainingGroups, seedExercises, seedGyms, seedTrainingGroups
+} from './seed-data';
+
+const legacyExerciseIds = new Set(legacyExercises.map((exercise) => exercise.id));
 
 function createId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
@@ -25,6 +29,26 @@ export class WorkoutStore {
   readonly trainingGroups = signal<TrainingGroup[]>([]);
   readonly exercises = signal<Exercise[]>([]);
   readonly workouts = signal<Workout[]>([]);
+  readonly selectableTrainingGroups = computed(() => {
+    const customizedGroupIds = new Set(
+      this.exercises().filter((exercise) => exercise.custom)
+        .flatMap((exercise) => exercise.trainingGroupIds ?? [])
+    );
+    return this.trainingGroups().filter((group) => {
+      const original = legacyTrainingGroups.find((candidate) => candidate.id === group.id);
+      return !original || group.custom || customizedGroupIds.has(group.id) ||
+        group.name !== original.name ||
+        group.regions.length !== original.regions.length ||
+        group.regions.some((region, index) => region !== original.regions[index]);
+    });
+  });
+  readonly selectableExercises = computed(() => {
+    const groupIds = new Set(this.selectableTrainingGroups().map((group) => group.id));
+    return this.exercises().filter((exercise) =>
+      !legacyExerciseIds.has(exercise.id) || exercise.custom ||
+      exercise.trainingGroupIds?.some((id) => groupIds.has(id))
+    );
+  });
   readonly activeWorkout = computed(() =>
     this.workouts().find((workout) => workout.status === 'active')
   );
@@ -49,7 +73,7 @@ export class WorkoutStore {
     }
     for (const exercise of seedExercises) {
       const existing = await transaction.objectStore('exercises').get(exercise.id);
-      if (!existing || !existing.custom) {
+      if (!existing) {
         await transaction.objectStore('exercises').put(exercise);
       }
     }
@@ -135,7 +159,7 @@ export class WorkoutStore {
 
     const selected = new Set(workout.trainingGroupIds ?? []);
     const suggested = this.nextTrainingRecommendation().group;
-    const groups = this.trainingGroups().filter((group) => !selected.has(group.id));
+    const groups = this.selectableTrainingGroups().filter((group) => !selected.has(group.id));
     if (suggested && !selected.has(suggested.id)) {
       groups.sort((a, b) => Number(b.id === suggested.id) - Number(a.id === suggested.id));
     }
@@ -179,7 +203,8 @@ export class WorkoutStore {
     movement: Exercise['movement'],
     equipment?: string,
     trainingGroupIds: string[] = [],
-    targetRegions: string[] = []
+    targetRegions: string[] = [],
+    equipmentCategory?: Exercise['equipmentCategory']
   ): Promise<Exercise> {
     const exercise: Exercise = {
       id: createId('exercise'),
@@ -189,6 +214,7 @@ export class WorkoutStore {
       trainingGroupIds,
       targetRegions,
       equipment: equipment?.trim() || undefined,
+      equipmentCategory,
       custom: true
     };
     const db = await getDatabase();
@@ -333,7 +359,7 @@ export class WorkoutStore {
     const trained = new Set(
       previousWorkouts.flatMap((workout) => workout.trainingGroupIds ?? [])
     );
-    return this.trainingGroups()
+    return this.selectableTrainingGroups()
       .filter((group) => !trained.has(group.id))
       .map((group) => group.name);
   }
@@ -359,7 +385,7 @@ export class WorkoutStore {
     const activeGroup = this.trainingGroups().find((group) =>
       this.activeWorkout()?.trainingGroupIds?.includes(group.id)
     );
-    const mostRecentGroup = this.trainingGroups().find((group) =>
+    const mostRecentGroup = this.selectableTrainingGroups().find((group) =>
       currentWeek[0]?.trainingGroupIds?.includes(group.id)
     );
     const focusedGroup = activeGroup ?? mostRecentGroup;
@@ -394,21 +420,22 @@ export class WorkoutStore {
       currentWeek.flatMap((workout) => workout.trainingGroupIds ?? [])
     );
     const defaultOrder = [
-      'group-chest',
-      'group-biceps',
-      'group-back',
-      'group-triceps',
-      'group-shoulders',
-      'group-legs'
+      'catalog-chest',
+      'catalog-biceps',
+      'catalog-back',
+      'catalog-triceps',
+      'catalog-shoulders',
+      'catalog-quadriceps',
+      'catalog-hamstrings'
     ];
     const suggestedUntrained = defaultOrder
-      .map((id) => this.trainingGroups().find((candidate) => candidate.id === id))
+      .map((id) => this.selectableTrainingGroups().find((candidate) => candidate.id === id))
       .find((candidate) => candidate && !trainedGroupIds.has(candidate.id));
     const group =
       suggestedUntrained ??
-      this.trainingGroups().find((candidate) => !trainedGroupIds.has(candidate.id)) ??
+      this.selectableTrainingGroups().find((candidate) => !trainedGroupIds.has(candidate.id)) ??
       focusedGroup ??
-      this.trainingGroups()[0];
+      this.selectableTrainingGroups()[0];
     return {
       isMonday: false,
       group,

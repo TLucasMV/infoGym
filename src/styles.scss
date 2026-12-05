@@ -85,6 +85,22 @@ p {
   letter-spacing: 0.14em;
 }
 
+.equipment-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.equipment-chip {
+  display: inline-block;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid #70402c;
+  border-radius: 0.35rem;
+  color: var(--red-bright);
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
 .primary,
 .secondary {
   display: inline-flex;

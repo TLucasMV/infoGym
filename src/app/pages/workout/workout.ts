@@ -2,7 +2,9 @@ import { Component, computed, effect, inject, OnDestroy, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { isExerciseRecorded, Workout, WorkoutExercise } from '../../core/models';
+import { Exercise, isExerciseRecorded, Workout, WorkoutExercise } from '../../core/models';
+import { equipmentCategoryLabel } from '../../core/labels';
+import { previousCatalogExerciseId } from '../../core/exercise-catalog';
 import { WorkoutStore } from '../../core/workout-store.service';
 
 @Component({
@@ -28,9 +30,23 @@ export class WorkoutPage implements OnDestroy {
   readonly newExerciseName = signal('');
   readonly newExerciseRegion = signal('');
   readonly newExerciseGroup = signal('');
+  readonly newExerciseEquipment = signal('');
+  readonly newExerciseEquipmentCategory = signal<Exercise['equipmentCategory'] | ''>('');
+  readonly equipmentLabel = equipmentCategoryLabel;
   readonly quickError = signal('');
   readonly entryError = signal('');
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  readonly activeTrainingGroups = computed(() => {
+    const groups = [...this.store.selectableTrainingGroups()];
+    for (const id of this.localWorkout()?.trainingGroupIds ?? []) {
+      const group = this.store.trainingGroup(id);
+      if (group && !groups.some((item) => item.id === id)) {
+        groups.push(group);
+      }
+    }
+    return groups;
+  });
 
   readonly filteredExercises = computed(() => {
     const query = this.exerciseQuery().trim().toLowerCase();
@@ -172,12 +188,15 @@ export class WorkoutPage implements OnDestroy {
       this.newExerciseName(),
       this.exerciseMusclesForGroup(group.id),
       this.movementForGroup(group.id),
-      undefined,
+      this.newExerciseEquipment(),
       [group.id],
-      [this.newExerciseRegion()]
+      [this.newExerciseRegion()],
+      this.newExerciseEquipmentCategory() || undefined
     );
     this.newExerciseName.set('');
     this.newExerciseRegion.set('');
+    this.newExerciseEquipment.set('');
+    this.newExerciseEquipmentCategory.set('');
     this.creatingExercise.set(false);
     await this.addExercise(exercise.id);
   }
@@ -294,8 +313,10 @@ export class WorkoutPage implements OnDestroy {
   }
 
   exerciseHistory(exerciseId: string): string {
+    const previousId = previousCatalogExerciseId(exerciseId);
     for (const workout of this.store.completedWorkouts()) {
-      const entry = workout.exercises.find((candidate) => candidate.exerciseId === exerciseId);
+      const entry = workout.exercises.find((candidate) => candidate.exerciseId === exerciseId) ??
+        workout.exercises.find((candidate) => previousId && candidate.exerciseId === previousId);
       if (entry?.seriesCount != null && entry.maxWeight != null) {
         return `Último: ${entry.seriesCount} séries · ${entry.maxWeight} kg`;
       }
@@ -336,6 +357,13 @@ export class WorkoutPage implements OnDestroy {
   }
 
   private exerciseMusclesForGroup(groupId: string) {
+    const example = this.store.exercises().find((exercise) =>
+      exercise.trainingGroupIds?.includes(groupId) &&
+      exercise.targetRegions?.includes(this.newExerciseRegion())
+    );
+    if (example) {
+      return [...example.muscleGroups];
+    }
     const mappings = {
       'group-biceps': ['biceps'] as const,
       'group-triceps': ['triceps'] as const,
@@ -352,6 +380,13 @@ export class WorkoutPage implements OnDestroy {
   }
 
   private movementForGroup(groupId: string): 'push' | 'pull' | 'legs' | 'core' {
+    const example = this.store.exercises().find((exercise) =>
+      exercise.trainingGroupIds?.includes(groupId) &&
+      exercise.targetRegions?.includes(this.newExerciseRegion())
+    );
+    if (example) {
+      return example.movement;
+    }
     if (['group-legs', 'group-glutes'].includes(groupId)) {
       return 'legs';
     }

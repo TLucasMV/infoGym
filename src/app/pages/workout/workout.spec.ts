@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Workout } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
+import { legacyTrainingGroups } from '../../core/seed-data';
 import { WorkoutPage } from './workout';
 
 describe('WorkoutPage exercise entry', () => {
@@ -59,6 +60,24 @@ describe('WorkoutPage exercise entry', () => {
 
     expect(show).toHaveBeenCalled();
     expect(page.missing()[0].regions).toEqual(['Inferior']);
+  });
+
+  it('shows a matching legacy exercise as the previous result', () => {
+    store.workouts.set([{
+      ...workout, status: 'completed', endedAt: '2025-01-01',
+      exercises: [{ ...workout.exercises[0], exerciseId: 'incline-dumbbell-press', maxWeight: 12 }]
+    }]);
+
+    expect(page.exerciseHistory('catalog-incline-dumbbell-press')).toBe('Último: 3 séries · 12 kg');
+  });
+
+  it('keeps an active legacy workout group available in the group picker', () => {
+    const legacy = legacyTrainingGroups[0];
+    store.trainingGroups.update((groups) => [...groups, legacy]);
+    page.localWorkout.set({ ...workout, trainingGroupIds: [legacy.id] });
+
+    expect(store.selectableTrainingGroups()).not.toContain(legacy);
+    expect(page.activeTrainingGroups()).toContain(legacy);
   });
 
   it('applies the shared modal layout to the finish dialog', () => {

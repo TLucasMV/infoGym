@@ -1,10 +1,11 @@
 import { Exercise, Gym, TrainingGroup } from './models';
+import { catalogExercises, catalogGroups } from './exercise-catalog';
 
 export const seedGyms: Gym[] = [
   { id: 'my-gym', name: 'Minha academia', createdAt: '2025-01-01T00:00:00.000Z' }
 ];
 
-export const seedTrainingGroups: TrainingGroup[] = [
+export const legacyTrainingGroups: TrainingGroup[] = [
   {
     id: 'group-biceps',
     name: 'Bíceps',
@@ -67,7 +68,7 @@ export const seedTrainingGroups: TrainingGroup[] = [
   }
 ];
 
-export const seedExercises: Exercise[] = [
+export const legacyExercises: Exercise[] = [
   {
     id: 'barbell-bench-press',
     name: 'Supino reto com barra',
@@ -268,7 +269,7 @@ export const seedExercises: Exercise[] = [
   }
 ];
 
-seedExercises.push(
+legacyExercises.push(
   {
     id: 'preacher-curl',
     name: 'Rosca Scott',
@@ -333,3 +334,6 @@ seedExercises.push(
     equipment: 'Máquina'
   }
 );
+
+export const seedTrainingGroups = [...legacyTrainingGroups, ...catalogGroups];
+export const seedExercises = [...legacyExercises, ...catalogExercises];

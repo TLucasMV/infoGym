@@ -277,9 +277,14 @@
   color: var(--text);
   text-align: left;
 
-  span:first-child {
+  > span:first-child {
     display: grid;
+    min-width: 0;
     gap: 0.15rem;
+  }
+
+  .equipment-chips {
+    display: flex;
   }
 
   small {

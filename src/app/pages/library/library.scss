@@ -207,6 +207,10 @@ header {
     font-size: 0.59rem;
     text-transform: capitalize;
   }
+
+  span.equipment-chip {
+    color: var(--red-bright);
+  }
 }
 
 .form-error {

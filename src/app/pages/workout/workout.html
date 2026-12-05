@@ -31,7 +31,7 @@
           Grupos musculares
         </label>
         <div class="group-chips">
-          @for (group of store.trainingGroups(); track group.id) {
+          @for (group of store.selectableTrainingGroups(); track group.id) {
             <button
               class="chip"
               [class.selected]="selectedTrainingGroups().has(group.id)"
@@ -89,7 +89,7 @@
         <div class="active-group-picker">
           <span>Adicionar à sessão</span>
           <div class="group-chips">
-        @for (group of store.trainingGroups(); track group.id) {
+        @for (group of activeTrainingGroups(); track group.id) {
           <button
             class="chip"
             [class.selected]="localWorkout()!.trainingGroupIds?.includes(group.id)"
@@ -188,6 +188,17 @@
           <button class="icon-button danger" aria-label="Remover exercício" (click)="removeExercise(entry)">×</button>
         </div>
 
+        @if (store.exercise(entry.exerciseId); as exercise) {
+          <div class="equipment-chips">
+            @if (exercise.equipmentCategory) {
+              <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
+            }
+            @if (exercise.equipment && exercise.equipment !== equipmentLabel(exercise.equipmentCategory)) {
+              <span class="equipment-chip">{{ exercise.equipment }}</span>
+            }
+          </div>
+        }
+
         <div class="exercise-inputs">
           <label>
             Quantidade de séries <span aria-hidden="true">*</span>
@@ -231,6 +242,14 @@
         @if (suggestion.exercise; as exercise) {
           <strong>{{ exercise.name }}</strong>
           <p>{{ suggestion.group.name }} · {{ exercise.targetRegions?.join(' · ') }}</p>
+          <div class="equipment-chips">
+            @if (exercise.equipmentCategory) {
+              <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
+            }
+            @if (exercise.equipment && exercise.equipment !== equipmentLabel(exercise.equipmentCategory)) {
+              <span class="equipment-chip">{{ exercise.equipment }}</span>
+            }
+          </div>
           <button class="secondary compact" (click)="addSuggestedExercise()">+ Adicionar sugestão</button>
         } @else {
           <strong>Ainda falta trabalhar {{ suggestion.group.name }}.</strong>
@@ -273,7 +292,7 @@
                 [ngModel]="newExerciseGroup()"
                 (ngModelChange)="newExerciseGroup.set($event); newExerciseRegion.set('')"
               >
-                @for (group of store.trainingGroups(); track group.id) {
+                @for (group of activeTrainingGroups(); track group.id) {
                   <option [value]="group.id">{{ group.name }}</option>
                 }
               </select>
@@ -289,6 +308,19 @@
                   <option [value]="region">{{ region }}</option>
                 }
               </select>
+            </label>
+            <label>
+              Tipo de equipamento (opcional)
+              <select [ngModel]="newExerciseEquipmentCategory()" (ngModelChange)="newExerciseEquipmentCategory.set($event)">
+                <option value="">Não informado</option>
+                <option value="machine">Máquina ou polia</option>
+                <option value="free">Peso livre</option>
+                <option value="bodyweight">Peso corporal</option>
+              </select>
+            </label>
+            <label>
+              Equipamento (opcional)
+              <input placeholder="Ex.: Halteres" [ngModel]="newExerciseEquipment()" (ngModelChange)="newExerciseEquipment.set($event)" />
             </label>
             @if (quickError()) {
               <p class="form-error">{{ quickError() }}</p>
@@ -309,6 +341,14 @@
               <span>
                 <strong>{{ exercise.name }}</strong>
                 <small>{{ exercise.targetRegions?.join(' · ') || exercise.muscleGroups.join(' · ') }}</small>
+                <span class="equipment-chips">
+                  @if (exercise.equipmentCategory) {
+                    <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
+                  }
+                  @if (exercise.equipment && exercise.equipment !== equipmentLabel(exercise.equipmentCategory)) {
+                    <span class="equipment-chip">{{ exercise.equipment }}</span>
+                  }
+                </span>
               </span>
               <span>+</span>
             </button>

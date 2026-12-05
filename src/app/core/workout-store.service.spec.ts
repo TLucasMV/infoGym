@@ -3,13 +3,13 @@ import { Exercise, isExerciseRecorded, TrainingGroup, Workout } from './models';
 
 describe('WorkoutStore recommendations', () => {
   const biceps: TrainingGroup = {
-    id: 'group-biceps',
+    id: 'test-biceps',
     name: 'Bíceps',
     regions: ['Cabeça longa', 'Cabeça curta', 'Braquial'],
     createdAt: '2025-01-01T00:00:00.000Z'
   };
   const triceps: TrainingGroup = {
-    id: 'group-triceps',
+    id: 'test-triceps',
     name: 'Tríceps',
     regions: ['Cabeça longa', 'Cabeça lateral', 'Cabeça medial'],
     createdAt: '2025-01-01T00:00:00.000Z'
@@ -17,7 +17,7 @@ describe('WorkoutStore recommendations', () => {
   const inclineCurl: Exercise = {
     id: 'incline-curl',
     name: 'Rosca inclinada',
-    trainingGroupIds: ['group-biceps'],
+    trainingGroupIds: ['test-biceps'],
     targetRegions: ['Cabeça longa'],
     muscleGroups: ['biceps'],
     movement: 'pull'

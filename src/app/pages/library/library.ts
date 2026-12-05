@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Exercise, MuscleGroup, muscleGroups } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
-import { muscleLabel } from '../../core/labels';
+import { equipmentCategoryLabel, muscleLabel } from '../../core/labels';
 
 @Component({
   selector: 'app-library',
@@ -16,10 +16,13 @@ export class LibraryPage {
   readonly muscles = muscleGroups;
   readonly query = signal('');
   readonly muscleFilter = signal<MuscleGroup | ''>('');
+  readonly groupFilter = signal('');
   readonly adding = signal(false);
   readonly name = signal('');
   readonly movement = signal<Exercise['movement']>('push');
   readonly equipment = signal('');
+  readonly equipmentCategory = signal<Exercise['equipmentCategory'] | ''>('');
+  readonly equipmentLabel = equipmentCategoryLabel;
   readonly selectedMuscles = signal<Set<MuscleGroup>>(new Set());
   readonly selectedTrainingGroup = signal('');
   readonly selectedTargets = signal<Set<string>>(new Set());
@@ -32,10 +35,12 @@ export class LibraryPage {
   readonly filteredExercises = computed(() => {
     const query = this.query().trim().toLowerCase();
     const muscle = this.muscleFilter();
-    return this.store.exercises().filter((exercise) => {
+    const group = this.groupFilter();
+    return this.store.selectableExercises().filter((exercise) => {
       const queryMatches = !query || exercise.name.toLowerCase().includes(query);
       const muscleMatches = !muscle || exercise.muscleGroups.includes(muscle);
-      return queryMatches && muscleMatches;
+      const groupMatches = !group || exercise.trainingGroupIds?.includes(group);
+      return queryMatches && muscleMatches && groupMatches;
     });
   });
 
@@ -128,10 +133,12 @@ export class LibraryPage {
       this.movement(),
       this.equipment(),
       [this.selectedTrainingGroup()],
-      [...this.selectedTargets()]
+      [...this.selectedTargets()],
+      this.equipmentCategory() || undefined
     );
     this.name.set('');
     this.equipment.set('');
+    this.equipmentCategory.set('');
     this.selectedMuscles.set(new Set());
     this.selectedTrainingGroup.set('');
     this.selectedTargets.set(new Set());

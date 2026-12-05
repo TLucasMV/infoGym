@@ -25,7 +25,7 @@
         <button class="secondary compact" (click)="newGroup()">Novo grupo</button>
       </div>
       <div class="group-list">
-        @for (group of store.trainingGroups(); track group.id) {
+        @for (group of store.selectableTrainingGroups(); track group.id) {
           <button class="group-row" (click)="editGroup(group.id)">
             <span>
               <strong>{{ group.name }}</strong>
@@ -92,13 +92,22 @@
         </label>
       </div>
       <label>
+        Tipo de equipamento (opcional)
+        <select [ngModel]="equipmentCategory()" (ngModelChange)="equipmentCategory.set($event)">
+          <option value="">Não informado</option>
+          <option value="machine">Máquina ou polia</option>
+          <option value="free">Peso livre</option>
+          <option value="bodyweight">Peso corporal</option>
+        </select>
+      </label>
+      <label>
         Grupo principal do exercício
         <select
           [ngModel]="selectedTrainingGroup()"
           (ngModelChange)="selectTrainingGroup($event)"
         >
           <option value="">Selecione um grupo</option>
-          @for (group of store.trainingGroups(); track group.id) {
+          @for (group of store.selectableTrainingGroups(); track group.id) {
             <option [value]="group.id">{{ group.name }}</option>
           }
         </select>
@@ -146,6 +155,15 @@
       [ngModel]="query()"
       (ngModelChange)="query.set($event)"
     />
+    <label>
+      Grupo do treino
+      <select [ngModel]="groupFilter()" (ngModelChange)="groupFilter.set($event)">
+        <option value="">Todos os grupos</option>
+        @for (group of store.selectableTrainingGroups(); track group.id) {
+          <option [value]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    </label>
     <div class="muscle-chips">
       <button class="chip" [class.selected]="!muscleFilter()" (click)="muscleFilter.set('')">Todos</button>
       @for (muscle of muscles; track muscle) {
@@ -166,8 +184,19 @@
         <div class="exercise-copy">
           <strong>{{ exercise.name }}</strong>
           <div>
+            @for (groupId of exercise.trainingGroupIds ?? []; track groupId) {
+              @if (store.trainingGroup(groupId); as group) {
+                <span>{{ group.name }}</span>
+              }
+            }
             @for (region of exercise.targetRegions ?? exercise.muscleGroups; track region) {
               <span>{{ exercise.targetRegions ? region : prettyMuscle(region) }}</span>
+            }
+            @if (exercise.equipmentCategory) {
+              <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
+            }
+            @if (exercise.equipment && exercise.equipment !== equipmentLabel(exercise.equipmentCategory)) {
+              <span class="equipment-chip">{{ exercise.equipment }}</span>
             }
           </div>
         </div>

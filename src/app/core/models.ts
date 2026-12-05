@@ -37,6 +37,7 @@ export interface Exercise {
   muscleGroups: MuscleGroup[];
   movement: 'push' | 'pull' | 'legs' | 'core';
   equipment?: string;
+  equipmentCategory?: 'machine' | 'free' | 'bodyweight';
   custom?: boolean;
 }
 

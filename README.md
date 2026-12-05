@@ -17,7 +17,8 @@ when the phone reconnects.
 - Add session and exercise observations
 - Capture or select photos while offline
 - Search workout history and filter it by gym
-- Use a preloaded exercise library and create custom exercises
+- Browse exercises by training group, with separate equipment options and chips, or create custom exercises
+- Keep older workouts and customized groups available alongside the updated catalog
 - Select muscles on an interactive body map
 - Mark exercised muscles green for the current day
 - Install as a PWA for app-like phone use
