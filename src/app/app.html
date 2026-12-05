@@ -31,13 +31,15 @@
 
   @if (!installGuide.installedMode() && !installGuide.dismissed()) {
     <aside class="install-notice" aria-label="Instalar Bora Frango">
-      <img src="icons/icon-96x96.png" alt="" />
-      <div>
-        <strong>Bora levar o treino no bolso?</strong>
-        <span>Adicione o Bora Frango! à tela inicial.</span>
-        <a routerLink="/settings" fragment="install-guide" (click)="installGuide.dismiss()">Como instalar</a>
-      </div>
       <button type="button" class="icon-button" aria-label="Dispensar aviso de instalação" (click)="installGuide.dismiss()">×</button>
+      <img src="icons/icon-96x96.png" alt="" />
+      <span class="eyebrow">SEU TREINO MERECE MAIS</span>
+      <strong>Instale o Bora Frango!</strong>
+      <p>A experiência é melhor no aplicativo: abra direto da tela inicial, sem abas do navegador, e treine até offline.</p>
+      <div class="install-actions">
+        <a class="primary" routerLink="/settings" fragment="install-ios" (click)="installGuide.dismiss()">Instalar no iPhone</a>
+        <a class="secondary" routerLink="/settings" fragment="install-android" (click)="installGuide.dismiss()">Instalar no Android</a>
+      </div>
     </aside>
   }
 

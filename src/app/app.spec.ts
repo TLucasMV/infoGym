@@ -52,6 +52,7 @@ describe('App', () => {
     fixture.detectChanges();
     const notice = fixture.nativeElement.querySelector('.update-notice') as HTMLElement;
     expect(notice.textContent).toContain('Salve suas alterações');
+    expect(notice.getBoundingClientRect().top).toBeLessThan(32);
     const reload = spyOn(fixture.componentInstance, 'reload');
     notice.querySelector('button')!.click();
     expect(reload).toHaveBeenCalled();
@@ -76,6 +77,10 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.install-notice')).not.toBeNull();
+    const links = fixture.nativeElement.querySelectorAll('.install-actions a') as NodeListOf<HTMLAnchorElement>;
+    expect(links.length).toBe(2);
+    expect(links[0].getAttribute('href')).toContain('#install-ios');
+    expect(links[1].getAttribute('href')).toContain('#install-android');
     fixture.nativeElement.querySelector('.install-notice button').click();
     expect(installGuide.dismiss).toHaveBeenCalled();
 

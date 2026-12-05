@@ -21,19 +21,26 @@ export class SettingsPage {
     const route = inject(ActivatedRoute);
     let rendered = false;
     route.fragment.pipe(takeUntilDestroyed()).subscribe((fragment) => {
-      if (rendered && fragment === 'install-guide') {
-        this.focusInstallGuide();
+      if (rendered) {
+        this.focusInstallGuide(fragment);
       }
     });
     afterNextRender(() => {
       rendered = true;
-      if (route.snapshot.fragment === 'install-guide') {
-        this.focusInstallGuide();
-      }
+      this.focusInstallGuide(route.snapshot.fragment);
     });
   }
 
-  private focusInstallGuide(): void {
+  private focusInstallGuide(fragment: string | null): void {
+    if (fragment !== 'install-guide' && fragment !== 'install-ios' && fragment !== 'install-android') {
+      return;
+    }
+    if (fragment !== 'install-guide') {
+      const instructions = document.getElementById(fragment);
+      if (instructions instanceof HTMLDetailsElement) {
+        instructions.open = true;
+      }
+    }
     const guide = document.getElementById('install-guide');
     guide?.scrollIntoView();
     guide?.focus({ preventScroll: true });
