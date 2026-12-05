@@ -33,6 +33,16 @@
     <router-outlet />
   </main>
 
+  @if (updateReady()) {
+    <aside class="update-notice" role="status" aria-label="Atualização disponível">
+      <div>
+        <strong>Tem novidade no Bora Frango!</strong>
+        <span>Salve suas alterações antes de atualizar.</span>
+      </div>
+      <button type="button" class="primary" (click)="reload()">Atualizar</button>
+    </aside>
+  }
+
   <nav class="bottom-nav" aria-label="Navegação principal">
     <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v9h-6v-6H9v6H3z" /></svg>

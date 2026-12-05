@@ -22,6 +22,7 @@ when the phone reconnects.
 - Select muscles on an interactive body map
 - Mark exercised muscles green for the current day
 - Install as a PWA for app-like phone use
+- Get a prompt when an updated PWA version is ready; save unfinished edits before reloading
 
 The fully configurable training routine organizer and automatic daily combinations are
 intentionally outside this version. The current recommendation engine already tracks
