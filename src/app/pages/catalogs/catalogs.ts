@@ -6,6 +6,7 @@ import { WorkoutStore } from '../../core/workout-store.service';
 import { catalogTemplate, ImportedExercise, readCatalogWorkbook } from '../../core/catalog-import';
 import { CatalogShareService } from '../../core/catalog-share.service';
 import { SyncService } from '../../core/sync.service';
+import { equipmentCategoryLabel } from '../../core/labels';
 
 @Component({
   selector: 'app-catalogs',
@@ -26,8 +27,13 @@ export class CatalogsPage {
   readonly duplicate = signal<ExerciseCatalog | null>(null);
   readonly imported = signal<{ exercise: ImportedExercise; selected: boolean }[]>([]);
   readonly unpublishing = signal<string | null>(null);
+  readonly equipmentLabel = equipmentCategoryLabel;
+  readonly merging = signal(false);
+  readonly mergeCatalogIds = signal<string[]>([]);
+  readonly mergeRows = signal<{ catalogId: string; exerciseId: string; selected: boolean }[]>([]);
 
   create(): void {
+    this.merging.set(false);
     this.editing.set(null);
     this.duplicate.set(null);
     this.name.set('');
@@ -38,6 +44,7 @@ export class CatalogsPage {
   }
 
   edit(catalog: ExerciseCatalog): void {
+    this.merging.set(false);
     this.editing.set(catalog);
     this.duplicate.set(null);
     this.name.set(catalog.name);
@@ -48,6 +55,7 @@ export class CatalogsPage {
   }
 
   copy(catalog: ExerciseCatalog): void {
+    this.merging.set(false);
     this.editing.set(null);
     this.duplicate.set(catalog);
     this.name.set(`${catalog.name} - cópia`);
@@ -55,6 +63,55 @@ export class CatalogsPage {
     this.error.set('');
     this.imported.set([]);
     this.creating.set(true);
+  }
+
+  startMerge(): void {
+    this.creating.set(false);
+    this.merging.set(true);
+    this.mergeCatalogIds.set([]);
+    this.mergeRows.set([]);
+    this.name.set('');
+    this.gyms.set('');
+    this.error.set('');
+  }
+
+  toggleMergeCatalog(id: string, selected: boolean): void {
+    const ids = selected ? [...this.mergeCatalogIds(), id] : this.mergeCatalogIds().filter(item => item !== id);
+    if (ids.length > 2) return;
+    const previousRows = this.mergeRows();
+    const catalogs = ids.map(catalogId => this.store.catalogs().find(catalog => catalog.id === catalogId))
+      .filter((catalog): catalog is ExerciseCatalog => !!catalog);
+    this.mergeCatalogIds.set(ids);
+    this.mergeRows.set(catalogs.flatMap(catalog => catalog.exerciseIds.map(exerciseId => ({
+      catalogId: catalog.id, exerciseId,
+      selected: previousRows.find(row => row.catalogId === catalog.id && row.exerciseId === exerciseId)?.selected ?? true
+    }))));
+    this.gyms.set([...new Set(catalogs.flatMap(catalog => catalog.gymNames))].join('; '));
+    this.error.set('');
+  }
+
+  toggleMergeExercise(catalogId: string, exerciseId: string, selected: boolean): void {
+    this.mergeRows.update(rows => rows.map(row =>
+      row.catalogId === catalogId && row.exerciseId === exerciseId ? { ...row, selected } : row));
+  }
+
+  async saveMerge(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const sources = this.mergeCatalogIds().map(catalogId => ({
+        catalogId, exerciseIds: this.mergeRows()
+          .filter(row => row.catalogId === catalogId && row.selected).map(row => row.exerciseId)
+      }));
+      await this.store.mergeCatalogs(sources, this.name(), this.gyms().split(';'));
+      this.merging.set(false);
+    } catch (error) {
+      console.error('Não foi possível unir os catálogos.', error);
+      this.error.set(error instanceof Error ? error.message : 'Não foi possível unir os catálogos. Tente novamente.');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async save(): Promise<void> {

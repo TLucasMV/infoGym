@@ -17,6 +17,7 @@ when the phone reconnects.
 - Review detailed set data from older workouts
 - Newly added workout exercises retain a snapshot of their details for history and recommendations
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
+- Merge two catalogs into an independent editable copy, choosing exercises from each source
 - Publish a catalog and share its link; followers receive updates, while copies are independently editable
 - When a catalog is unpublished, followers keep its last version as an editable copy
 - View a weekly workout streak using Monday–Sunday weeks in Brasília time

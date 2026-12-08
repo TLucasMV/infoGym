@@ -508,6 +508,28 @@ export class WorkoutStore {
     return result;
   }
 
+  async mergeCatalogs(
+    sources: { catalogId: string; exerciseIds: string[] }[], name: string, gymNames: string[]
+  ): Promise<ExerciseCatalog> {
+    if (sources.length !== 2 || sources[0].catalogId === sources[1].catalogId) {
+      throw new Error('Selecione dois catálogos diferentes.');
+    }
+    if (!sources.some(source => source.exerciseIds.length)) {
+      throw new Error('Selecione pelo menos um exercício.');
+    }
+    const catalogs = sources.map(source => this.catalogs().find(catalog => catalog.id === source.catalogId));
+    if (catalogs.some(catalog => !catalog)) throw new Error('Um dos catálogos não está mais disponível.');
+    for (let index = 0; index < sources.length; index++) {
+      if (new Set(sources[index].exerciseIds).size !== sources[index].exerciseIds.length ||
+          sources[index].exerciseIds.some(id => !catalogs[index]!.exerciseIds.includes(id))) {
+        throw new Error('Os exercícios do catálogo mudaram. Revise sua seleção.');
+      }
+    }
+    return this.duplicateCatalog({
+      ...catalogs[0]!, exerciseIds: sources.flatMap(source => source.exerciseIds)
+    }, name, gymNames);
+  }
+
   async importCatalog(name: string, gymNames: string[], rows: ImportedExercise[]): Promise<ExerciseCatalog> {
     if (!name.trim() || !rows.length) throw new Error('Informe o nome e selecione pelo menos um exercício.');
     const exercises: Exercise[] = rows.map(row => ({ ...row, id: createId('exercise') }));
