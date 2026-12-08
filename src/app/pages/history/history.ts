@@ -21,16 +21,18 @@ export class HistoryPage implements OnDestroy {
   readonly deleting = signal(false);
 
   readonly filteredWorkouts = computed(() => {
-    const gymId = this.gymFilter();
+    const filter = this.gymFilter();
     const query = this.query().trim().toLowerCase();
     return this.store.completedWorkouts().filter((workout) => {
-      const gymMatches = !gymId || workout.gymId === gymId;
+      const gymMatches = !filter ||
+        (filter.startsWith('catalog:') && workout.catalogId === filter.slice(8)) ||
+        (filter.startsWith('gym:') && !workout.catalogId && workout.gymId === filter.slice(4));
       const queryMatches =
         !query ||
         workout.note.toLowerCase().includes(query) ||
         workout.cardio?.type.toLowerCase().includes(query) ||
         workout.exercises.some((entry) =>
-          this.store.exerciseName(entry.exerciseId).toLowerCase().includes(query)
+          this.store.workoutExerciseName(entry).toLowerCase().includes(query)
         );
       return gymMatches && queryMatches;
     });

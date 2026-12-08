@@ -1,0 +1,13 @@
+.shared-page, .details, .exercises { display: grid; gap: 1rem; }
+h1 { margin: 0.35rem 0; font-size: 1.8rem; }
+h2 { margin: 0; font-size: 1.1rem; }
+p, small { color: var(--muted); font-size: 0.8rem; }
+p { margin: 0.4rem 0; }
+.primary, .secondary { padding: 0.65rem 0.85rem; }
+.choices { display: grid; gap: 0.7rem; }
+.choices > div { padding: 0.8rem; border: 1px solid var(--border); border-radius: 0.6rem; }
+.choices button { margin-top: 0.4rem; }
+.gyms { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.gyms span { padding: 0.3rem 0.5rem; border-radius: 0.4rem; background: var(--surface-raised); font-size: 0.7rem; }
+.exercises > div { display: grid; gap: 0.2rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+.error { color: #ff9a9a; }

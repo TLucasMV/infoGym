@@ -3,71 +3,70 @@
     <div class="start-workout">
       <span class="eyebrow">NOVA SESSÃO</span>
       <h1>O que vamos registrar?</h1>
-      <p>Selecione a academia para encontrar este treino e considerar os equipamentos disponíveis.</p>
+      <p>Escolha um catálogo para encontrar os exercícios do seu treino.</p>
 
-      <div class="session-types">
-        <button
-          class="secondary"
-          [class.selected]="sessionMode() === 'strength'"
-          (click)="selectSessionMode('strength')"
-        >Musculação</button>
-        <button
-          class="secondary"
-          [class.selected]="sessionMode() === 'cardio'"
-          (click)="selectSessionMode('cardio')"
-        >Cardio</button>
-      </div>
-
-      <label>
-        Academia
-        <select [ngModel]="selectedGym()" (ngModelChange)="selectedGym.set($event)">
-          @for (gym of store.gyms(); track gym.id) {
-            <option [value]="gym.id">{{ gym.name }}</option>
-          }
-        </select>
-      </label>
-      @if (sessionMode() === 'strength') {
-        <label>
-          Grupos musculares
-        </label>
-        <div class="group-chips">
-          @for (group of store.selectableTrainingGroups(); track group.id) {
-            <button
-              class="chip"
-              [class.selected]="selectedTrainingGroups().has(group.id)"
-              (click)="toggleTrainingGroup(group.id)"
-            >{{ group.name }}</button>
-          }
-        </div>
-        @if (selectedTrainingGroups().size) {
-          <p class="group-focus">
-            Selecione uma ou mais regiões. Você poderá adicionar outro grupo durante o treino.
-          </p>
+      <div class="catalog-picker" role="group" aria-label="Catálogo">
+        @for (item of store.catalogs(); track item.id) {
+          <button type="button" class="catalog-option" [class.selected]="selectedCatalog() === item.id"
+            [attr.aria-pressed]="selectedCatalog() === item.id" (click)="selectCatalog(item.id)">
+            <strong>{{ item.name }}</strong>
+            <span class="catalog-gyms">
+              @for (gym of item.gymNames; track gym) { <span>{{ gym }}</span> }
+            </span>
+          </button>
         }
+      </div>
+      <a class="catalog-link" routerLink="/library">Gerenciar catálogos →</a>
+      @if (catalog()) {
+        <div class="session-types">
+          <button
+            class="secondary"
+            [class.selected]="sessionMode() === 'strength'"
+            (click)="selectSessionMode('strength')"
+          >Musculação</button>
+          <button
+            class="secondary"
+            [class.selected]="sessionMode() === 'cardio'"
+            (click)="selectSessionMode('cardio')"
+          >Cardio</button>
+        </div>
+        @if (sessionMode() === 'strength') {
+          <label>Grupos musculares</label>
+          <div class="group-chips">
+            @for (group of availableGroups(); track group.id) {
+              <button
+                class="chip"
+                [class.selected]="selectedTrainingGroups().has(group.id)"
+                (click)="toggleTrainingGroup(group.id)"
+              >{{ group.name }}</button>
+            }
+          </div>
+          @if (!availableGroups().length) {
+            <p>Adicione exercícios ao catálogo para começar um treino de musculação.</p>
+          }
+          @if (selectedTrainingGroups().size) {
+            <p class="group-focus">
+              Selecione uma ou mais regiões. Você poderá adicionar outro grupo durante o treino.
+            </p>
+          }
+        }
+        @if (startError()) {
+          <p class="form-error" role="alert">{{ startError() }}</p>
+        }
+        <button
+          class="primary"
+          [disabled]="busy() || (sessionMode() === 'strength' && !selectedTrainingGroups().size)"
+          (click)="startWorkout()"
+        >
+          {{ busy() ? 'Salvando...' : 'Iniciar treino' }}
+        </button>
       }
-      <div class="or"><span>ou adicione uma academia</span></div>
-      <label>
-        Nome da academia
-        <input
-          type="text"
-          placeholder="Ex.: Academia do hotel"
-          [ngModel]="newGym()"
-          (ngModelChange)="newGym.set($event)"
-        />
-      </label>
-      <button
-        class="primary"
-        [disabled]="busy() || !selectedGym() || (sessionMode() === 'strength' && !selectedTrainingGroups().size)"
-        (click)="startWorkout()"
-      >
-        {{ busy() ? 'Salvando...' : 'Iniciar treino' }}
-      </button>
     </div>
   } @else {
     <header class="workout-header">
       <div>
         <span class="eyebrow">TREINO ATIVO · SALVO NO APARELHO</span>
-        <h1>{{ store.gymName(localWorkout()!.gymId) }}</h1>
+        <h1>{{ store.workoutLocation(localWorkout()!) }}</h1>
         @if (localWorkout()!.kind === 'cardio') {
           <span class="active-group">Cardio · {{ localWorkout()!.cardio?.type | titlecase }}</span>
         } @else {
@@ -182,13 +181,16 @@
         <div class="exercise-title">
           <span class="exercise-index">{{ exerciseIndex + 1 }}</span>
           <div>
-            <h2>{{ store.exerciseName(entry.exerciseId) }}</h2>
+            <h2>{{ store.workoutExerciseName(entry) }}</h2>
             <small>{{ exerciseHistory(entry.exerciseId) }}</small>
           </div>
           <button class="icon-button danger" aria-label="Remover exercício" (click)="removeExercise(entry)">×</button>
         </div>
 
-        @if (store.exercise(entry.exerciseId); as exercise) {
+        @if (store.workoutExercise(entry); as exercise) {
+          @if (exercise.imageDataUrl) {
+            <img class="exercise-illustration" [src]="exercise.imageDataUrl" alt="" />
+          }
           <div class="equipment-chips">
             @if (exercise.equipmentCategory) {
               <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
@@ -253,7 +255,7 @@
           <button class="secondary compact" (click)="addSuggestedExercise()">+ Adicionar sugestão</button>
         } @else {
           <strong>Ainda falta trabalhar {{ suggestion.group.name }}.</strong>
-          <p>{{ suggestion.regions.join(' · ') }}. Escolha ou crie um exercício para essas regiões.</p>
+          <p>{{ suggestion.regions.join(' · ') }}. Escolha {{ followedCatalog() ? 'um exercício disponível' : 'ou crie um exercício' }} para essas regiões.</p>
         }
       </section>
     }
@@ -330,7 +332,7 @@
               <button class="primary" (click)="createExerciseInWorkout()">Criar e adicionar</button>
             </div>
           </div>
-        } @else {
+        } @else if (!followedCatalog()) {
           <button class="quick-create secondary" (click)="openQuickExercise()">
             + Criar novo exercício
           </button>

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -102,10 +103,58 @@ if (!authOptions.GoogleEnabled)
 
 using (var scope = app.Services.CreateScope())
 {
-    await scope.ServiceProvider.GetRequiredService<InfoGymDbContext>().Database.EnsureCreatedAsync();
+    var db = scope.ServiceProvider.GetRequiredService<InfoGymDbContext>();
+    await db.Database.EnsureCreatedAsync();
+    await db.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS "SocialProfiles" (
+            "UserId" INTEGER NOT NULL PRIMARY KEY,
+            "IsPrivate" INTEGER NOT NULL,
+            FOREIGN KEY ("UserId") REFERENCES "Users" ("Id") ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS "SocialFollows" (
+            "FollowerId" INTEGER NOT NULL,
+            "FollowedId" INTEGER NOT NULL,
+            "Accepted" INTEGER NOT NULL,
+            "CreatedAt" TEXT NOT NULL,
+            PRIMARY KEY ("FollowerId", "FollowedId"),
+            FOREIGN KEY ("FollowerId") REFERENCES "Users" ("Id") ON DELETE CASCADE,
+            FOREIGN KEY ("FollowedId") REFERENCES "Users" ("Id") ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS "IX_SocialFollows_FollowedId" ON "SocialFollows" ("FollowedId");
+        CREATE TABLE IF NOT EXISTS "CatalogShares" (
+            "Id" TEXT NOT NULL PRIMARY KEY,
+            "OwnerId" INTEGER NOT NULL,
+            "SourceId" TEXT NOT NULL,
+            "Json" TEXT NOT NULL,
+            "Active" INTEGER NOT NULL,
+            "UpdatedAt" TEXT NOT NULL,
+            FOREIGN KEY ("OwnerId") REFERENCES "Users" ("Id") ON DELETE CASCADE
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_CatalogShares_OwnerId_SourceId"
+            ON "CatalogShares" ("OwnerId", "SourceId") WHERE "Active" = 1;
+        CREATE TABLE IF NOT EXISTS "CatalogSubscriptions" (
+            "UserId" INTEGER NOT NULL,
+            "ShareId" TEXT NOT NULL,
+            PRIMARY KEY ("UserId", "ShareId"),
+            FOREIGN KEY ("UserId") REFERENCES "Users" ("Id") ON DELETE CASCADE,
+            FOREIGN KEY ("ShareId") REFERENCES "CatalogShares" ("Id") ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS "IX_CatalogSubscriptions_ShareId" ON "CatalogSubscriptions" ("ShareId");
+        """);
 }
 
 app.UseForwardedHeaders();
+
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/catalog-shares") &&
+        (HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method)))
+    {
+        var limit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = 8 * 1024 * 1024;
+    }
+    await next(context);
+});
 
 var servesWeb = app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists;
 if (servesWeb)
@@ -120,6 +169,8 @@ app.UseAuthorization();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapAuth(authOptions);
 app.MapSync();
+app.MapSocial();
+app.MapCatalogShares();
 
 if (servesWeb)
 {

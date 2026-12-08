@@ -1,9 +1,5 @@
-import { Exercise, Gym, TrainingGroup } from './models';
+import { Exercise, TrainingGroup } from './models';
 import { catalogExercises, catalogGroups } from './exercise-catalog';
-
-export const seedGyms: Gym[] = [
-  { id: 'my-gym', name: 'Minha academia', createdAt: '2025-01-01T00:00:00.000Z' }
-];
 
 export const legacyTrainingGroups: TrainingGroup[] = [
   {

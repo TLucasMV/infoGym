@@ -2,18 +2,24 @@
   <header>
     <div>
       <span class="eyebrow">CATÁLOGO DE EXERCÍCIOS</span>
-      <h1>Biblioteca de movimentos</h1>
+      <h1>{{ catalog()?.name || 'Catálogo' }}</h1>
+      <a routerLink="/library">← Todos os catálogos</a>
     </div>
+    @if (!catalog()?.followedShareId) {
     <div class="header-actions">
       <button class="secondary compact" (click)="managingGroups.set(!managingGroups())">
         Editar grupos
       </button>
-      <button class="primary compact" (click)="adding.set(!adding())">
+      <button class="primary compact" (click)="newExercise()">
         <span aria-hidden="true">+</span>
         Novo exercício
       </button>
     </div>
+    }
   </header>
+  @if (catalog()?.followedShareId) {
+    <p>Você acompanha este catálogo. Faça uma cópia para editá-lo.</p>
+  }
 
   @if (managingGroups()) {
     <section class="group-manager panel">
@@ -25,7 +31,7 @@
         <button class="secondary compact" (click)="newGroup()">Novo grupo</button>
       </div>
       <div class="group-list">
-        @for (group of store.selectableTrainingGroups(); track group.id) {
+        @for (group of editableGroups(); track group.id) {
           <button class="group-row" (click)="editGroup(group.id)">
             <span>
               <strong>{{ group.name }}</strong>
@@ -61,7 +67,7 @@
   @if (adding()) {
     <section class="new-exercise panel">
       <div>
-        <h2>Criar exercício</h2>
+        <h2>{{ editingExercise() ? 'Editar exercício' : 'Criar exercício' }}</h2>
         <p>Exercícios personalizados são salvos offline e ficam prontos para uso imediato.</p>
       </div>
       <label>
@@ -72,6 +78,14 @@
           (ngModelChange)="name.set($event)"
         />
       </label>
+      <label>
+        Imagem do exercício (opcional)
+        <input type="file" accept="image/jpeg,image/png,image/webp" (change)="selectImage($event)" />
+      </label>
+      @if (imageDataUrl()) {
+        <img class="exercise-image" [src]="imageDataUrl()" alt="Imagem selecionada para o exercício" />
+        <button class="secondary compact" type="button" (click)="imageDataUrl.set(undefined)">Remover imagem</button>
+      }
       <div class="two-columns">
         <label>
           Movimento
@@ -107,7 +121,7 @@
           (ngModelChange)="selectTrainingGroup($event)"
         >
           <option value="">Selecione um grupo</option>
-          @for (group of store.selectableTrainingGroups(); track group.id) {
+          @for (group of editableGroups(); track group.id) {
             <option [value]="group.id">{{ group.name }}</option>
           }
         </select>
@@ -159,7 +173,7 @@
       Grupo do treino
       <select [ngModel]="groupFilter()" (ngModelChange)="groupFilter.set($event)">
         <option value="">Todos os grupos</option>
-        @for (group of store.selectableTrainingGroups(); track group.id) {
+        @for (group of catalogGroups(); track group.id) {
           <option [value]="group.id">{{ group.name }}</option>
         }
       </select>
@@ -180,7 +194,11 @@
   <div class="exercise-list">
     @for (exercise of filteredExercises(); track exercise.id) {
       <article class="library-card panel">
-        <span class="movement-mark">{{ exercise.movement.slice(0, 1) }}</span>
+        @if (exercise.imageDataUrl) {
+          <img class="exercise-thumb" [src]="exercise.imageDataUrl" alt="" />
+        } @else {
+          <span class="movement-mark">{{ exercise.movement.slice(0, 1) }}</span>
+        }
         <div class="exercise-copy">
           <strong>{{ exercise.name }}</strong>
           <div>
@@ -200,8 +218,8 @@
             }
           </div>
         </div>
-        @if (exercise.custom) {
-          <small>Personalizado</small>
+        @if (!catalog()?.followedShareId) {
+          <button class="secondary compact" type="button" (click)="editExercise(exercise)">Editar</button>
         }
       </article>
     }

@@ -108,6 +108,19 @@ header {
   font-size: 0.75rem;
 }
 
+.conflict-review {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem;
+  border: 1px solid #784527;
+  border-radius: 0.7rem;
+  background: #261b17;
+
+  h3, p { margin: 0; }
+  p { color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
+  strong { color: var(--text); }
+}
+
 .action-message,
 .data-card p {
   color: var(--muted);

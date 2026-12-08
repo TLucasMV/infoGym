@@ -15,11 +15,49 @@
     line-height: 1.05;
   }
 
+  .catalog-picker {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .catalog-option {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--surface);
+    color: var(--text);
+    text-align: left;
+
+    &.selected { border-color: var(--red); background: #2a1c1d; }
+  }
+
+  .catalog-gyms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+
+    span {
+      padding: 0.25rem 0.45rem;
+      border: 1px solid #70402c;
+      border-radius: 999px;
+      color: var(--red-bright);
+      font-size: 0.65rem;
+    }
+  }
+
+  .catalog-link { color: var(--red-bright); font-size: 0.75rem; font-weight: 800; }
+
   .group-focus,
   .focus-tip {
     margin: -0.45rem 0 0;
     color: var(--muted);
     font-size: 0.7rem;
+  }
+
+  .form-error {
+    color: #ff9a8b;
   }
 
   .session-types {
@@ -101,26 +139,6 @@
   }
 }
 
-.or {
-  display: flex;
-  align-items: center;
-  color: var(--muted);
-  font-size: 0.7rem;
-  text-transform: uppercase;
-
-  &::before,
-  &::after {
-    content: '';
-    height: 1px;
-    flex: 1;
-    background: var(--border);
-  }
-
-  span {
-    padding: 0 0.7rem;
-  }
-}
-
 .workout-header,
 .picker-title,
 .photo-head {
@@ -149,6 +167,13 @@
 .exercise-card {
   display: grid;
   gap: 0.75rem;
+}
+
+.exercise-illustration {
+  width: min(100%, 300px);
+  max-height: 220px;
+  border-radius: 0.6rem;
+  object-fit: contain;
 }
 
 .exercise-title {

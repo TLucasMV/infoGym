@@ -1,0 +1,128 @@
+<section class="social-page">
+  <header>
+    <span class="eyebrow">JUNTOS É MAIS FORTE</span>
+    <h1>{{ profileId ? 'Perfil' : 'Social' }}</h1>
+    <p>Encontre sua turma e acompanhe os treinos de quem você segue.</p>
+  </header>
+
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (loading()) { <p role="status">Carregando...</p> }
+
+  @if (profileId) {
+    @if (profile(); as person) {
+      <article class="panel profile-card">
+        <span class="avatar">{{ person.name.slice(0, 1).toUpperCase() }}</span>
+        <div><h2>{{ person.name }}</h2><p>{{ person.isPrivate ? 'Perfil privado' : 'Perfil público' }}</p></div>
+        @if (person.relationship !== 'self') {
+          @if (sync.userName()) {
+            <button type="button" class="secondary" [disabled]="busy()" (click)="follow(person)">
+              {{ person.relationship === 'following' ? 'Deixar de seguir' : person.relationship === 'pending' ? 'Cancelar solicitação' : 'Seguir' }}
+            </button>
+          } @else {
+            <a class="primary" routerLink="/login">Entre para seguir</a>
+          }
+        }
+      </article>
+    }
+    <a class="back-link" routerLink="/social">← Voltar ao Social</a>
+  } @else if (!sync.userName()) {
+    <section class="panel empty">
+      <h2>Seu treino também é em equipe</h2>
+      <p>Entre para encontrar pessoas, acompanhar treinos e escolher a privacidade do seu perfil.</p>
+      <a class="primary" routerLink="/login">Entrar com Google</a>
+    </section>
+  } @else {
+    @if (ownProfile(); as own) {
+      <section class="panel privacy">
+        <div>
+          <span class="eyebrow">SEU PERFIL</span>
+          <h2>{{ own.name }}</h2>
+          <p>Treinos concluídos aparecem no feed de quem segue você. Observações e fotos não são compartilhadas.</p>
+        </div>
+        <div class="privacy-actions">
+          <a class="secondary" [routerLink]="['/social', own.id]">Ver perfil</a>
+          <button type="button" class="secondary" [disabled]="busy()" (click)="privacy(!own.isPrivate)">
+            {{ own.isPrivate ? 'Privado · tornar público' : 'Público · tornar privado' }}
+          </button>
+        </div>
+        @if (own.isPrivate) { <small>Novos seguidores precisam da sua aprovação.</small> }
+      </section>
+    }
+
+    @if (requests().length) {
+      <section class="panel">
+        <h2>Solicitações para seguir</h2>
+        @for (person of requests(); track person.id) {
+          <div class="person-row">
+            <a [routerLink]="['/social', person.id]">{{ person.name }}</a>
+            <div class="row-actions">
+              <button type="button" class="secondary" [disabled]="busy()" (click)="request(person.id, false)">Recusar</button>
+              <button type="button" class="primary" [disabled]="busy()" (click)="request(person.id, true)">Aceitar</button>
+            </div>
+          </div>
+        }
+      </section>
+    }
+
+    <section class="panel">
+      <h2>Encontre pessoas</h2>
+      <form class="search" (ngSubmit)="load()">
+        <input aria-label="Buscar pessoas" placeholder="Nome" [ngModel]="query()" (ngModelChange)="query.set($event)" name="query" />
+        <button class="secondary" type="submit">Buscar</button>
+      </form>
+      @for (person of people(); track person.id) {
+        <div class="person-row">
+          <a [routerLink]="['/social', person.id]"><strong>{{ person.name }}</strong><small>{{ person.isPrivate ? 'Privado' : 'Público' }}</small></a>
+          <button type="button" class="secondary" [disabled]="busy()" (click)="follow(person)">
+            {{ person.relationship === 'following' ? 'Seguindo' : person.relationship === 'pending' ? 'Pendente' : 'Seguir' }}
+          </button>
+        </div>
+      } @empty {
+        @if (!loading()) { <p>Nenhuma pessoa encontrada.</p> }
+      }
+    </section>
+
+    <section class="panel">
+      <h2>Descubra catálogos</h2>
+      @for (catalog of catalogs(); track catalog.id) {
+        <div class="person-row">
+          <a [routerLink]="['/shared', catalog.id]">
+            <strong>{{ catalog.name }}</strong>
+            <small>{{ catalog.ownerName }} · {{ catalog.exerciseCount }} exercícios</small>
+          </a>
+          <a class="secondary" [routerLink]="['/shared', catalog.id]">Ver</a>
+        </div>
+      } @empty {
+        @if (!loading()) { <p>Ainda não há catálogos publicados.</p> }
+      }
+    </section>
+
+    <section class="feed">
+      <div><span class="eyebrow">BORA JUNTO</span><h2>Atividade</h2></div>
+      @for (post of feed(); track post.authorId + ':' + post.id) {
+        <article class="panel post">
+          <div class="post-header">
+            <a [routerLink]="['/social', post.authorId]"><strong>{{ post.authorName }}</strong></a>
+            <time>{{ post.endedAt | date:'dd/MM/yyyy':'-0300' }}</time>
+          </div>
+          @if (post.kind === 'workout') {
+            <p>Concluiu um treino{{ post.groups.length ? ' de ' + post.groups.join(' + ') : '' }} 💪</p>
+            @for (exercise of post.exercises; track $index) {
+              <div class="post-exercise"><span>{{ exercise.name }}</span><small>
+                @if (exercise.sets !== null) { {{ exercise.sets }} séries }
+                @if (exercise.maxWeight !== null) { · {{ exercise.maxWeight }} kg }
+              </small></div>
+            }
+          } @else if (post.kind === 'streak') {
+            <p>Completou {{ post.weeks }} semanas seguidas de treino! 🔥</p>
+          } @else if (post.kind === 'catalog' && post.catalogId) {
+            <p>Publicou ou atualizou um catálogo:</p>
+            <a [routerLink]="['/shared', post.catalogId]">{{ post.catalogName }}</a>
+          }
+        </article>
+      } @empty {
+        @if (!loading()) { <div class="panel empty"><p>Acompanhe pessoas para ver os treinos por aqui.</p></div> }
+      }
+    </section>
+  }
+</section>

@@ -26,8 +26,29 @@ export const routes: Routes = [
   {
     path: 'library',
     loadComponent: () =>
+      import('./pages/catalogs/catalogs').then((module) => module.CatalogsPage),
+    title: 'Catálogos · Bora Frango!'
+  },
+  {
+    path: 'library/:catalogId',
+    loadComponent: () =>
       import('./pages/library/library').then((module) => module.LibraryPage),
     title: 'Exercícios · Bora Frango!'
+  },
+  {
+    path: 'social',
+    loadComponent: () => import('./pages/social/social').then((module) => module.SocialPage),
+    title: 'Social · Bora Frango!'
+  },
+  {
+    path: 'social/:profileId',
+    loadComponent: () => import('./pages/social/social').then((module) => module.SocialPage),
+    title: 'Perfil · Bora Frango!'
+  },
+  {
+    path: 'shared/:shareId',
+    loadComponent: () => import('./pages/shared-catalog/shared-catalog').then((module) => module.SharedCatalogPage),
+    title: 'Catálogo compartilhado · Bora Frango!'
   },
   {
     path: 'settings',

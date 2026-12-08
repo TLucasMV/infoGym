@@ -12,6 +12,12 @@
     </a>
   </div>
 
+  <section class="panel">
+    <span class="eyebrow">SEQUÊNCIA SEMANAL</span>
+    <h2>{{ streak().weeks }} {{ streak().weeks === 1 ? 'semana' : 'semanas' }} de treino</h2>
+    <p>{{ streak().completedThisWeek ? 'Semana garantida! Bora manter o ritmo.' : 'Conclua um treino até domingo para manter sua sequência.' }}</p>
+  </section>
+
   @if (recommendation().isMonday) {
     <section class="recommendation report">
       <div class="recommendation-icon">↺</div>
@@ -67,7 +73,7 @@
               <span>{{ workout.startedAt | date:'MMM' }}</span>
             </div>
             <div class="workout-copy">
-              <strong>{{ store.gymName(workout.gymId) }}</strong>
+              <strong>{{ store.workoutLocation(workout) }}</strong>
               <span>
                 @if (workout.kind === 'cardio') {
                   Cardio · {{ workout.cardio?.type | titlecase }} · {{ workout.cardio?.durationMinutes }} min

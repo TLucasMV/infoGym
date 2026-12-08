@@ -5,6 +5,48 @@ import { WorkoutStore } from '../../core/workout-store.service';
 import { legacyTrainingGroups } from '../../core/seed-data';
 import { WorkoutPage } from './workout';
 
+describe('WorkoutPage catalog selection', () => {
+  let store: WorkoutStore;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [WorkoutPage], providers: [provideRouter([])] });
+    store = TestBed.inject(WorkoutStore);
+    store.trainingGroups.set([
+      { id: 'group', name: 'Peito', regions: ['Superior'], createdAt: '2025-01-01' }
+    ]);
+    store.ready.set(true);
+  });
+
+  it('starts with the chosen catalog without asking which listed gym was visited', async () => {
+    const catalog = {
+      id: 'one', name: 'Treino', gymNames: ['Motion Fit', 'Smart Fit'],
+      exerciseIds: ['exercise'], order: 0, createdAt: '2025-01-01'
+    };
+    store.catalogs.set([catalog]);
+    store.exercises.set([{
+      id: 'exercise', name: 'Supino', trainingGroupIds: ['group'],
+      targetRegions: ['Superior'], muscleGroups: ['chest'], movement: 'push'
+    }]);
+    const fixture = TestBed.createComponent(WorkoutPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    expect(fixture.nativeElement.textContent).toContain('Motion Fit');
+    expect(fixture.nativeElement.textContent).toContain('Smart Fit');
+    expect(fixture.nativeElement.querySelector('select')).toBeNull();
+    expect(page.selectedCatalog()).toBe('one');
+    page.selectedTrainingGroups.set(new Set(['group']));
+    const start = spyOn(store, 'startWorkout').and.resolveTo({
+      id: 'workout', gymId: '', catalogId: 'one', catalogName: 'Treino', kind: 'strength', trainingGroupIds: ['group'],
+      startedAt: '2025-01-01', updatedAt: '2025-01-01', status: 'active',
+      exercises: [], note: '', imageIds: []
+    });
+    await page.startWorkout();
+    expect(start).toHaveBeenCalledWith('', ['group'], catalog);
+  });
+});
+
 describe('WorkoutPage exercise entry', () => {
   let page: WorkoutPage;
   let store: WorkoutStore;

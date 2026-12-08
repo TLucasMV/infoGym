@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Exercise, isExerciseRecorded, Workout, WorkoutExercise } from '../../core/models';
 import { equipmentCategoryLabel } from '../../core/labels';
 import { previousCatalogExerciseId } from '../../core/exercise-catalog';
@@ -9,7 +9,7 @@ import { WorkoutStore } from '../../core/workout-store.service';
 
 @Component({
   selector: 'app-workout',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './workout.html',
   styleUrl: './workout.scss'
 })
@@ -17,10 +17,22 @@ export class WorkoutPage implements OnDestroy {
   readonly store = inject(WorkoutStore);
   private readonly router = inject(Router);
   readonly localWorkout = signal<Workout | null>(null);
+  readonly followedCatalog = computed(() => {
+    const catalogId = this.localWorkout()?.catalogId;
+    return !!this.store.catalogs().find(catalog => catalog.id === catalogId)?.followedShareId;
+  });
   readonly sessionMode = signal<'strength' | 'cardio'>('strength');
-  readonly selectedGym = signal('');
+  readonly selectedCatalog = signal('');
+  readonly catalog = computed(() =>
+    this.store.catalogs().find(item => item.id === this.selectedCatalog())
+  );
+  readonly availableGroups = computed(() => {
+    const ids = new Set(this.catalog()?.exerciseIds ?? []);
+    const groups = new Set(this.store.exercises().filter(item => ids.has(item.id))
+      .flatMap(item => item.trainingGroupIds ?? []));
+    return this.store.selectableTrainingGroups().filter(item => groups.has(item.id));
+  });
   readonly selectedTrainingGroups = signal<Set<string>>(new Set());
-  readonly newGym = signal('');
   readonly exerciseQuery = signal('');
   readonly showExercisePicker = signal(false);
   readonly showMoreGroups = signal(false);
@@ -35,10 +47,18 @@ export class WorkoutPage implements OnDestroy {
   readonly equipmentLabel = equipmentCategoryLabel;
   readonly quickError = signal('');
   readonly entryError = signal('');
+  readonly startError = signal('');
+  private initializedSelection = false;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly activeTrainingGroups = computed(() => {
-    const groups = [...this.store.selectableTrainingGroups()];
+    const workout = this.localWorkout();
+    const exerciseGroups = new Set(workout
+      ? this.store.exercisesForWorkout(workout).flatMap(exercise => exercise.trainingGroupIds ?? [])
+      : []);
+    const groups = this.store.selectableTrainingGroups().filter(group =>
+      !workout?.catalogId || exerciseGroups.has(group.id)
+    );
     for (const id of this.localWorkout()?.trainingGroupIds ?? []) {
       const group = this.store.trainingGroup(id);
       if (group && !groups.some((item) => item.id === id)) {
@@ -51,7 +71,8 @@ export class WorkoutPage implements OnDestroy {
   readonly filteredExercises = computed(() => {
     const query = this.exerciseQuery().trim().toLowerCase();
     const groupIds = this.localWorkout()?.trainingGroupIds ?? [];
-    return this.store.exercises().filter((exercise) => {
+    const workout = this.localWorkout();
+    return (workout ? this.store.exercisesForWorkout(workout) : []).filter((exercise) => {
       const queryMatches = !query || exercise.name.toLowerCase().includes(query);
       const groupMatches =
         !groupIds.length ||
@@ -90,13 +111,19 @@ export class WorkoutPage implements OnDestroy {
           }
         }
         this.localWorkout.set(restored);
-        this.selectedGym.set(active.gymId);
+        this.selectedCatalog.set(active.catalogId ?? '');
         this.selectedTrainingGroups.set(new Set(active.trainingGroupIds ?? []));
         void this.loadImages(active.id);
-      } else if (this.store.gyms().length) {
-        this.selectedGym.set(this.store.gyms()[0].id);
+      } else if (!this.initializedSelection) {
+        this.initializedSelection = true;
+        this.selectedCatalog.set(this.store.catalogs()[0]?.id ?? '');
         const suggested = this.store.nextTrainingRecommendation().group?.id;
-        this.selectedTrainingGroups.set(new Set(suggested ? [suggested] : []));
+        const available = this.availableGroups();
+        this.selectedTrainingGroups.set(new Set(
+          suggested && available.some(group => group.id === suggested)
+            ? [suggested]
+            : available[0] ? [available[0].id] : []
+        ));
       }
     });
   }
@@ -105,26 +132,35 @@ export class WorkoutPage implements OnDestroy {
     this.clearImageUrls();
   }
 
+  selectCatalog(catalogId: string): void {
+    this.selectedCatalog.set(catalogId);
+    this.startError.set('');
+    const groups = this.availableGroups();
+    this.selectedTrainingGroups.set(new Set(groups[0] ? [groups[0].id] : []));
+  }
+
   async startWorkout(): Promise<void> {
+    if (this.busy()) return;
+    const catalog = this.catalog();
+    if (!catalog) {
+      this.startError.set('Selecione um catálogo.');
+      return;
+    }
+    if (this.sessionMode() === 'strength' && !this.selectedTrainingGroups().size) {
+      this.startError.set('Selecione pelo menos um grupo muscular.');
+      return;
+    }
     this.busy.set(true);
+    this.startError.set('');
     try {
-      let gymId = this.selectedGym();
-      if (this.newGym().trim()) {
-        gymId = (await this.store.addGym(this.newGym())).id;
-      }
-      if (!gymId) {
-        return;
-      }
-      if (this.sessionMode() === 'strength' && !this.selectedTrainingGroups().size) {
-        return;
-      }
       const workout =
         this.sessionMode() === 'cardio'
-          ? await this.store.startCardioWorkout(gymId)
-          : await this.store.startWorkout(gymId, [...this.selectedTrainingGroups()]);
+          ? await this.store.startCardioWorkout('', catalog)
+          : await this.store.startWorkout('', [...this.selectedTrainingGroups()], catalog);
       this.localWorkout.set(structuredClone(workout));
-      this.selectedGym.set(gymId);
-      this.newGym.set('');
+    } catch (error) {
+      console.error('Não foi possível iniciar o treino.', error);
+      this.startError.set('Não foi possível iniciar o treino. Tente novamente.');
     } finally {
       this.busy.set(false);
     }
@@ -165,7 +201,7 @@ export class WorkoutPage implements OnDestroy {
   }
 
   openQuickExercise(): void {
-    if (!this.entriesComplete()) {
+    if (!this.entriesComplete() || this.followedCatalog()) {
       return;
     }
     this.creatingExercise.set(true);
@@ -184,15 +220,23 @@ export class WorkoutPage implements OnDestroy {
       this.quickError.set('Informe o nome, o grupo e a região trabalhada.');
       return;
     }
-    const exercise = await this.store.addExercise(
-      this.newExerciseName(),
-      this.exerciseMusclesForGroup(group.id),
-      this.movementForGroup(group.id),
-      this.newExerciseEquipment(),
-      [group.id],
-      [this.newExerciseRegion()],
-      this.newExerciseEquipmentCategory() || undefined
-    );
+    let exercise: Exercise;
+    try {
+      exercise = await this.store.addExercise(
+        this.newExerciseName(),
+        this.exerciseMusclesForGroup(group.id),
+        this.movementForGroup(group.id),
+        this.newExerciseEquipment(),
+        [group.id],
+        [this.newExerciseRegion()],
+        this.newExerciseEquipmentCategory() || undefined,
+        this.localWorkout()?.catalogId
+      );
+    } catch (error) {
+      console.error('Não foi possível criar o exercício.', error);
+      this.quickError.set(error instanceof Error ? error.message : 'Não foi possível criar o exercício.');
+      return;
+    }
     this.newExerciseName.set('');
     this.newExerciseRegion.set('');
     this.newExerciseEquipment.set('');
@@ -348,7 +392,7 @@ export class WorkoutPage implements OnDestroy {
     if (!invalid) {
       return true;
     }
-    this.entryError.set(`Preencha séries e carga máxima de ${this.store.exerciseName(invalid.exerciseId)} ou remova o exercício.`);
+    this.entryError.set(`Preencha séries e carga máxima de ${this.store.workoutExerciseName(invalid)} ou remova o exercício.`);
     return false;
   }
 

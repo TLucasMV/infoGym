@@ -1,0 +1,47 @@
+<section class="shared-page">
+  <header>
+    <span class="eyebrow">CATÁLOGO COMPARTILHADO</span>
+    <h1>Treinar junto é melhor</h1>
+    <p>Receba os exercícios de quem inspira seu treino.</p>
+  </header>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (!sync.userName()) {
+    <section class="panel">
+      <h2>Entre para ver o catálogo</h2>
+      <p>Os exercícios compartilhados ficam disponíveis após entrar na sua conta.</p>
+      <a class="primary" routerLink="/login" [queryParams]="{ returnUrl: '/shared/' + shareId }">Entrar com Google</a>
+    </section>
+  } @else if (share(); as item) {
+    <section class="panel details">
+      <span class="eyebrow">{{ item.active ? 'PUBLICADO' : 'DESPUBLICADO' }}</span>
+      <h2>{{ item.content.catalog.name }}</h2>
+      <p>Por {{ item.ownerName }} · {{ item.content.exercises.length }} exercícios</p>
+      <div class="gyms">
+        @for (gym of item.content.catalog.gymNames; track gym) { <span>{{ gym }}</span> }
+      </div>
+      @if (item.ownerId === sync.userId()) {
+        <label>Link para compartilhar <input readonly [value]="shareLink" /></label>
+        <button class="secondary" type="button" (click)="copyLink()">{{ copiedLink() ? 'Link copiado' : 'Copiar link' }}</button>
+      } @else if (item.active) {
+        <div class="choices">
+          <div><strong>Acompanhar</strong><p>Receba as atualizações do autor. O catálogo não pode ser editado.</p>
+            <button type="button" class="primary" [disabled]="busy()" (click)="follow()">Acompanhar</button>
+          </div>
+          <div><strong>Fazer uma cópia</strong><p>Edite sua própria versão, sem receber atualizações.</p>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="copy()">Copiar catálogo</button>
+          </div>
+        </div>
+      }
+      @if (savedCatalog(); as id) {
+        <p role="status">Pronto! O catálogo está na sua biblioteca.</p>
+        <a class="primary" [routerLink]="['/library', id]">Abrir catálogo</a>
+      }
+    </section>
+    <section class="panel exercises">
+      <h2>Exercícios</h2>
+      @for (exercise of item.content.exercises; track exercise.id) {
+        <div><strong>{{ exercise.name }}</strong><small>{{ exercise.targetRegions?.join(' · ') }}</small></div>
+      }
+    </section>
+  }
+</section>

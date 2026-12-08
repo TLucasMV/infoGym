@@ -21,12 +21,26 @@ export interface Gym {
   createdAt: string;
 }
 
+export interface ExerciseCatalog {
+  id: string;
+  name: string;
+  gymNames: string[];
+  exerciseIds: string[];
+  order: number;
+  createdAt: string;
+  publishedShareId?: string;
+  followedShareId?: string;
+  followedOwnerName?: string;
+  detachedShareId?: string;
+}
+
 export interface TrainingGroup {
   id: string;
   name: string;
   regions: string[];
   createdAt: string;
   custom?: boolean;
+  followedShareId?: string;
 }
 
 export interface Exercise {
@@ -38,7 +52,9 @@ export interface Exercise {
   movement: 'push' | 'pull' | 'legs' | 'core';
   equipment?: string;
   equipmentCategory?: 'machine' | 'free' | 'bodyweight';
+  imageDataUrl?: string;
   custom?: boolean;
+  followedShareId?: string;
 }
 
 export interface WorkoutSet {
@@ -52,6 +68,7 @@ export interface WorkoutSet {
 export interface WorkoutExercise {
   id: string;
   exerciseId: string;
+  exerciseSnapshot?: Exercise;
   sets: WorkoutSet[];
   seriesCount?: number | null;
   maxWeight?: number | null;
@@ -78,8 +95,11 @@ export interface CardioSession {
 export interface Workout {
   id: string;
   gymId: string;
+  catalogId?: string;
+  catalogName?: string;
   kind: 'strength' | 'cardio';
   trainingGroupIds?: string[];
+  trainingGroupNames?: string[];
   cardio?: CardioSession;
   startedAt: string;
   endedAt?: string;
@@ -101,10 +121,23 @@ export interface StoredImage {
 
 export interface SyncQueueItem {
   id: string;
-  type: 'workout' | 'image' | 'gym' | 'exercise' | 'training-group';
+  changeId?: string;
+  type: 'workout' | 'image' | 'gym' | 'exercise' | 'training-group' | 'catalog';
   entityId: string;
   createdAt: string;
   attempts: number;
   lastError?: string;
   deleted?: boolean;
+  previousExercise?: Exercise | null;
+  previousCatalog?: ExerciseCatalog | null;
+}
+
+export function catalogSyncChange(
+  catalog: ExerciseCatalog, previous: ExerciseCatalog | null, pending?: SyncQueueItem
+): SyncQueueItem {
+  return {
+    id: `catalog:${catalog.id}`, type: 'catalog', entityId: catalog.id,
+    createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(),
+    previousCatalog: pending ? pending.previousCatalog : previous
+  };
 }

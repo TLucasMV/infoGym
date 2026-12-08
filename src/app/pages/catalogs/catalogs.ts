@@ -1,0 +1,183 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { ExerciseCatalog } from '../../core/models';
+import { WorkoutStore } from '../../core/workout-store.service';
+import { catalogTemplate, ImportedExercise, readCatalogWorkbook } from '../../core/catalog-import';
+import { CatalogShareService } from '../../core/catalog-share.service';
+import { SyncService } from '../../core/sync.service';
+
+@Component({
+  selector: 'app-catalogs',
+  imports: [FormsModule, RouterLink],
+  templateUrl: './catalogs.html',
+  styleUrl: './catalogs.scss'
+})
+export class CatalogsPage {
+  readonly store = inject(WorkoutStore);
+  readonly sync = inject(SyncService);
+  private readonly shares = inject(CatalogShareService);
+  readonly editing = signal<ExerciseCatalog | null>(null);
+  readonly creating = signal(false);
+  readonly name = signal('');
+  readonly gyms = signal('');
+  readonly error = signal('');
+  readonly busy = signal(false);
+  readonly duplicate = signal<ExerciseCatalog | null>(null);
+  readonly imported = signal<{ exercise: ImportedExercise; selected: boolean }[]>([]);
+  readonly unpublishing = signal<string | null>(null);
+
+  create(): void {
+    this.editing.set(null);
+    this.duplicate.set(null);
+    this.name.set('');
+    this.gyms.set('');
+    this.error.set('');
+    this.imported.set([]);
+    this.creating.set(true);
+  }
+
+  edit(catalog: ExerciseCatalog): void {
+    this.editing.set(catalog);
+    this.duplicate.set(null);
+    this.name.set(catalog.name);
+    this.gyms.set(catalog.gymNames.join('; '));
+    this.error.set('');
+    this.imported.set([]);
+    this.creating.set(true);
+  }
+
+  copy(catalog: ExerciseCatalog): void {
+    this.editing.set(null);
+    this.duplicate.set(catalog);
+    this.name.set(`${catalog.name} - cópia`);
+    this.gyms.set(catalog.gymNames.join('; '));
+    this.error.set('');
+    this.imported.set([]);
+    this.creating.set(true);
+  }
+
+  async save(): Promise<void> {
+    if (this.busy()) return;
+    if (!this.name().trim()) {
+      this.error.set('Informe o nome do catálogo.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    const gymNames = this.gyms().split(';').map(name => name.trim()).filter(Boolean);
+    try {
+      const current = this.editing();
+      const duplicate = this.duplicate();
+      const imported = this.imported();
+      if (current) {
+        await this.store.saveCatalog({ ...current, name: this.name(), gymNames });
+      } else if (duplicate) {
+        await this.store.duplicateCatalog(duplicate, this.name(), gymNames);
+      } else if (imported.length) {
+        await this.store.importCatalog(this.name(), gymNames,
+          imported.filter(row => row.selected).map(row => row.exercise));
+      } else {
+        await this.store.createCatalog(this.name(), gymNames);
+      }
+      this.creating.set(false);
+    } catch (error) {
+      console.error('Não foi possível salvar o catálogo.', error);
+      this.error.set(error instanceof Error ? error.message : 'Não foi possível salvar o catálogo. Tente novamente.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async downloadTemplate(): Promise<void> {
+      try {
+        const url = URL.createObjectURL(await catalogTemplate());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'modelo-catalogo-bora-frango.xlsx';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        console.error('Não foi possível gerar o modelo.', error);
+        this.error.set('Não foi possível gerar o modelo. Tente novamente.');
+      }
+    }
+
+    async upload(event: Event): Promise<void> {
+      const input = event.target as HTMLInputElement;
+      const file = input.files?.[0];
+      if (!file || this.busy()) return;
+      this.busy.set(true);
+      this.error.set('');
+      try {
+        const rows = await readCatalogWorkbook(file, this.store.selectableTrainingGroups(), this.store.exercises());
+        this.create();
+        this.name.set(file.name.replace(/\.xlsx$/i, ''));
+        this.imported.set(rows.map(exercise => ({ exercise, selected: true })));
+      } catch (error) {
+        this.error.set(error instanceof Error ? error.message : 'Não foi possível importar a planilha.');
+      } finally {
+        input.value = '';
+        this.busy.set(false);
+      }
+    }
+
+  toggleImported(index: number, selected: boolean): void {
+    this.imported.update(rows => rows.map((row, i) => i === index ? { ...row, selected } : row));
+  }
+
+  async move(catalog: ExerciseCatalog, offset: number): Promise<void> {
+    const items = this.store.catalogs();
+    const index = items.findIndex(item => item.id === catalog.id);
+    const other = items[index + offset];
+    if (!other || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      // Assign distinct positions even when synchronized catalogs share an order.
+      const sorted = [...items];
+      [sorted[index], sorted[index + offset]] = [sorted[index + offset], sorted[index]];
+      for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i].order !== i) await this.store.saveCatalog({ ...sorted[i], order: i });
+      }
+    } catch (error) {
+      console.error('Não foi possível ordenar os catálogos.', error);
+      this.error.set('Não foi possível ordenar os catálogos. Tente novamente.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async publish(catalog: ExerciseCatalog): Promise<void> {
+    if (this.busy()) return;
+    if (!this.sync.userName() || !this.sync.online()) {
+      this.error.set('Entre na sua conta e conecte-se à internet para publicar.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.shares.publish(catalog);
+    } catch (error) {
+      console.error('Não foi possível publicar o catálogo.', error);
+      this.error.set(error instanceof Error ? error.message : 'Não foi possível publicar o catálogo.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async unpublish(catalog: ExerciseCatalog): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.shares.unpublish(catalog);
+      this.unpublishing.set(null);
+    } catch (error) {
+      console.error('Não foi possível despublicar o catálogo.', error);
+      this.error.set(error instanceof Error ? error.message : 'Não foi possível despublicar o catálogo.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

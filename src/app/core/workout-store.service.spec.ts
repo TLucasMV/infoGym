@@ -1,5 +1,6 @@
-import { WorkoutStore } from './workout-store.service';
+import { defaultCatalogId, WorkoutStore } from './workout-store.service';
 import { Exercise, isExerciseRecorded, TrainingGroup, Workout } from './models';
+import { getDatabase } from './database';
 
 describe('WorkoutStore recommendations', () => {
   const biceps: TrainingGroup = {
@@ -116,6 +117,22 @@ describe('WorkoutStore recommendations', () => {
     expect(isExerciseRecorded({ ...entry, maxWeight: -1 })).toBeFalse();
   });
 
+  it('hides the old automatic gym without removing it from workout history', () => {
+    store.gyms.set([
+      { id: 'my-gym', name: 'Minha academia', createdAt: '2025-01-01' },
+      { id: 'named', name: 'Academia Central', createdAt: '2025-01-01' }
+    ]);
+    expect(store.selectableGyms().map(gym => gym.id)).toEqual(['named']);
+    expect(store.gymName('my-gym')).toBe('Minha academia');
+
+    store.gyms.set([{ id: 'my-gym', name: 'Academia renomeada', createdAt: '2025-01-01' }]);
+    expect(store.selectableGyms().map(gym => gym.id)).toEqual(['my-gym']);
+  });
+
+  it('rejects a gym name containing only whitespace', async () => {
+    await expectAsync(store.addGym('   ')).toBeRejectedWithError('Informe o nome da academia.');
+  });
+
   it('finds missing regions independently for multiple selected groups', () => {
     const workout = completedWorkout('2025-01-10T12:00:00.000Z', biceps.id);
     workout.trainingGroupIds = [biceps.id, triceps.id];
@@ -140,6 +157,98 @@ describe('WorkoutStore recommendations', () => {
       regions: ['Cabeça curta', 'Braquial'],
       nextGroup: false
     });
+
+  });
+
+  it('preserves an exercise and its trained regions when its catalog entry changes', () => {
+    const empty = { ...completedWorkout('2025-01-10T12:00:00.000Z', biceps.id), exercises: [] };
+    const workout = store.addWorkoutExercise(empty, inclineCurl.id);
+    workout.exercises[0].seriesCount = 3;
+    workout.exercises[0].maxWeight = 10;
+
+    store.exercises.set([{
+      ...inclineCurl, name: 'Outro exercício', targetRegions: ['Cabeça curta'], muscleGroups: ['chest']
+    }]);
+
+    const entry = workout.exercises[0];
+    expect(store.workoutExerciseName(entry)).toBe('Rosca inclinada');
+    expect(store.workoutExercise(entry)?.muscleGroups).toEqual(['biceps']);
+    expect(store.missingWorkoutRegions(workout)[0].regions).toEqual(['Cabeça curta', 'Braquial']);
+  });
+
+  it('uses the original exercise record for workouts saved before snapshots existed', () => {
+    const entry = completedWorkout('2025-01-10T12:00:00.000Z', biceps.id).exercises[0];
+    expect(store.workoutExerciseName(entry)).toBe('Rosca inclinada');
+  });
+
+  it('snapshots legacy workout exercises before a group region is renamed', async () => {
+    const db = await getDatabase();
+    const group = { ...biceps, id: 'snapshot-test-group' };
+    const exercise = { ...inclineCurl, id: 'snapshot-test-exercise', trainingGroupIds: [group.id] };
+    const workout = {
+      ...completedWorkout('2025-01-10T12:00:00.000Z', group.id),
+      id: 'snapshot-test-workout',
+      exercises: [{ id: 'snapshot-test-entry', exerciseId: exercise.id, sets: [], note: '' }]
+    };
+    try {
+      await db.put('trainingGroups', group);
+      await db.put('exercises', exercise);
+      await db.put('workouts', workout);
+      await store.saveTrainingGroup({ ...group, regions: ['Novo nome', ...group.regions.slice(1)] });
+
+      expect((await db.get('exercises', exercise.id))?.targetRegions).toEqual(['Novo nome']);
+      expect((await db.get('workouts', workout.id))?.exercises[0].exerciseSnapshot?.targetRegions)
+        .toEqual(['Cabeça longa']);
+      expect(await db.get('syncQueue', `workout:${workout.id}`)).toBeDefined();
+    } finally {
+      await db.delete('trainingGroups', group.id);
+      await db.delete('exercises', exercise.id);
+      await db.delete('workouts', workout.id);
+      await db.delete('syncQueue', `training-group:${group.id}`);
+      await db.delete('syncQueue', `exercise:${exercise.id}`);
+      await db.delete('syncQueue', `workout:${workout.id}`);
+    }
+  });
+
+  it('records group names when a workout is completed', async () => {
+    const workout = { ...completedWorkout('2025-01-10T12:00:00.000Z', biceps.id), id: 'group-name-test' };
+    const db = await getDatabase();
+    try {
+      await store.finishWorkout(workout);
+      expect((await db.get('workouts', workout.id))?.trainingGroupNames).toEqual([biceps.name]);
+    } finally {
+      await db.delete('workouts', workout.id);
+      await db.delete('syncQueue', `workout:${workout.id}`);
+    }
+  });
+
+  it('merges a migrated local catalog with a catalog already synchronized on another device', async () => {
+    const db = await getDatabase();
+    const saved = await db.get('catalogs', defaultCatalogId);
+    const savedQueue = await db.get('syncQueue', `catalog:${defaultCatalogId}`);
+    const savedMarker = await db.get('metadata', 'legacy-catalog-migration');
+    const local = {
+      id: defaultCatalogId, name: 'Local', gymNames: ['Local Gym'],
+      exerciseIds: ['local-exercise'], order: 0, createdAt: '2025-01-01'
+    };
+    try {
+      await db.put('metadata', { key: 'legacy-catalog-migration', pending: true });
+      await db.put('catalogs', local);
+      const previous = await store.legacyCatalogBeforeSync();
+      await db.put('catalogs', { ...local, name: 'Remote', gymNames: ['Remote Gym'], exerciseIds: ['remote-exercise'] });
+      expect(await store.legacyCatalogBeforeSync()).toEqual(local);
+      await store.migrateLegacyCatalog(previous, true);
+      const merged = (await db.get('catalogs', defaultCatalogId))!;
+      expect(merged.name).toBe('Remote');
+      expect(merged.exerciseIds).toEqual(['remote-exercise', 'local-exercise']);
+      expect(merged.gymNames).toEqual(['Remote Gym', 'Local Gym']);
+      expect(await db.get('metadata', 'legacy-catalog-migration')).toBeUndefined();
+      expect(await db.get('syncQueue', `catalog:${defaultCatalogId}`)).toBeDefined();
+    } finally {
+      if (saved) await db.put('catalogs', saved); else await db.delete('catalogs', defaultCatalogId);
+      if (savedQueue) await db.put('syncQueue', savedQueue); else await db.delete('syncQueue', `catalog:${defaultCatalogId}`);
+      if (savedMarker) await db.put('metadata', savedMarker); else await db.delete('metadata', 'legacy-catalog-migration');
+    }
   });
 
   it('suggests another group only after the selected group is covered', () => {

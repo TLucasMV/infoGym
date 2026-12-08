@@ -15,11 +15,14 @@
       />
     </label>
     <label>
-      Academia
+      Catálogo ou academia anterior
       <select [ngModel]="gymFilter()" (ngModelChange)="gymFilter.set($event)">
-        <option value="">Todas as academias</option>
+        <option value="">Todos os treinos</option>
+        @for (catalog of store.catalogs(); track catalog.id) {
+          <option [value]="'catalog:' + catalog.id">{{ catalog.name }}</option>
+        }
         @for (gym of store.gyms(); track gym.id) {
-          <option [value]="gym.id">{{ gym.name }}</option>
+          <option [value]="'gym:' + gym.id">{{ gym.name }} (anterior)</option>
         }
       </select>
     </label>
@@ -36,7 +39,7 @@
               <small>{{ workout.startedAt | date:'MMM' }}</small>
             </span>
             <span class="summary-copy">
-              <strong>{{ store.gymName(workout.gymId) }}</strong>
+              <strong>{{ store.workoutLocation(workout) }}</strong>
               <small>{{ workout.startedAt | date:'EEEE · h:mm a' }}</small>
               <span>
                 {{ groupSummary(workout) }}
@@ -86,9 +89,9 @@
               @for (entry of workout.exercises; track entry.id) {
                 <section class="logged-exercise">
                   <div class="logged-title">
-                    <strong>{{ store.exerciseName(entry.exerciseId) }}</strong>
+                    <strong>{{ store.workoutExerciseName(entry) }}</strong>
                     <span>
-                      @for (muscle of store.exercise(entry.exerciseId)?.muscleGroups ?? []; track muscle) {
+                      @for (muscle of store.workoutExercise(entry)?.muscleGroups ?? []; track muscle) {
                         {{ prettyMuscle(muscle) }}
                       }
                     </span>
@@ -138,7 +141,7 @@
       <span class="eyebrow">EXCLUIR TREINO</span>
       <h2 id="delete-title">Apagar este treino?</h2>
       @if (pendingDelete(); as workout) {
-        <p>O treino de {{ workout.startedAt | date:'dd/MM/yyyy' }} em {{ store.gymName(workout.gymId) }} e suas fotos serão excluídos. Essa ação não pode ser desfeita.</p>
+        <p>O treino de {{ workout.startedAt | date:'dd/MM/yyyy' }} em {{ store.workoutLocation(workout) }} e suas fotos serão excluídos. Essa ação não pode ser desfeita.</p>
       }
       <div class="dialog-actions">
         <button class="secondary" (click)="deleteDialog.close()" [disabled]="deleting()">Manter treino</button>

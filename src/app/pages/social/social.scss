@@ -1,0 +1,26 @@
+.social-page, .feed {
+  display: grid;
+  gap: 1rem;
+}
+
+header h1 { margin: 0.35rem 0; font-size: 1.8rem; }
+header p, .panel p, small, time { color: var(--muted); font-size: 0.8rem; }
+h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
+.panel p { margin: 0.5rem 0; }
+.primary, .secondary { padding: 0.6rem 0.8rem; }
+.privacy, .empty, .post { display: grid; gap: 0.7rem; }
+.privacy-actions, .row-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.profile-card { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8rem; }
+.profile-card h2 { margin: 0; }
+.avatar { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #522a1e; color: var(--red-bright); font-weight: 800; }
+.back-link { color: var(--red-bright); font-weight: 700; font-size: 0.8rem; }
+.search { display: flex; gap: 0.5rem; }
+.person-row, .post-header, .post-exercise { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.person-row { padding: 0.7rem 0; border-bottom: 1px solid var(--border); }
+.person-row:last-child { border-bottom: 0; }
+.person-row a { min-width: 0; overflow-wrap: anywhere; }
+.person-row small { display: block; margin-top: 0.2rem; }
+.post-exercise { align-items: baseline; font-size: 0.8rem; }
+.post-exercise span { overflow-wrap: anywhere; }
+.post-exercise small { text-align: right; white-space: nowrap; }
+.error { color: #ff9a9a; }

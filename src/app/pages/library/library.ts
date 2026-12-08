@@ -1,18 +1,28 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Exercise, MuscleGroup, muscleGroups } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { equipmentCategoryLabel, muscleLabel } from '../../core/labels';
 
 @Component({
   selector: 'app-library',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './library.html',
   styleUrl: './library.scss'
 })
 export class LibraryPage {
   readonly store = inject(WorkoutStore);
+  readonly catalogId = inject(ActivatedRoute).snapshot.paramMap.get('catalogId') ?? '';
+  readonly catalog = computed(() => this.store.catalogs().find(item => item.id === this.catalogId));
+  readonly editableGroups = computed(() => this.store.selectableTrainingGroups().filter(group => !group.followedShareId));
+  readonly catalogGroups = computed(() => {
+    const ids = new Set(this.catalog()?.exerciseIds ?? []);
+    const groupIds = new Set(this.store.exercises().filter(exercise => ids.has(exercise.id))
+      .flatMap(exercise => exercise.trainingGroupIds ?? []));
+    return this.store.selectableTrainingGroups().filter(group => groupIds.has(group.id));
+  });
   readonly muscles = muscleGroups;
   readonly query = signal('');
   readonly muscleFilter = signal<MuscleGroup | ''>('');
@@ -22,11 +32,13 @@ export class LibraryPage {
   readonly movement = signal<Exercise['movement']>('push');
   readonly equipment = signal('');
   readonly equipmentCategory = signal<Exercise['equipmentCategory'] | ''>('');
+  readonly imageDataUrl = signal<string | undefined>(undefined);
   readonly equipmentLabel = equipmentCategoryLabel;
   readonly selectedMuscles = signal<Set<MuscleGroup>>(new Set());
   readonly selectedTrainingGroup = signal('');
   readonly selectedTargets = signal<Set<string>>(new Set());
   readonly error = signal('');
+  readonly editingExercise = signal<Exercise | null>(null);
   readonly managingGroups = signal(false);
   readonly editingGroupId = signal<string | null>(null);
   readonly groupName = signal('');
@@ -36,11 +48,12 @@ export class LibraryPage {
     const query = this.query().trim().toLowerCase();
     const muscle = this.muscleFilter();
     const group = this.groupFilter();
+    const ids = new Set(this.catalog()?.exerciseIds ?? []);
     return this.store.selectableExercises().filter((exercise) => {
       const queryMatches = !query || exercise.name.toLowerCase().includes(query);
       const muscleMatches = !muscle || exercise.muscleGroups.includes(muscle);
       const groupMatches = !group || exercise.trainingGroupIds?.includes(group);
-      return queryMatches && muscleMatches && groupMatches;
+      return ids.has(exercise.id) && queryMatches && muscleMatches && groupMatches;
     });
   });
 
@@ -127,15 +140,39 @@ export class LibraryPage {
       this.error.set('Adicione nome, grupo principal e pelo menos um músculo.');
       return;
     }
-    await this.store.addExercise(
-      this.name(),
-      [...this.selectedMuscles()],
-      this.movement(),
-      this.equipment(),
-      [this.selectedTrainingGroup()],
-      [...this.selectedTargets()],
-      this.equipmentCategory() || undefined
-    );
+    try {
+      const existing = this.editingExercise();
+      if (existing) {
+        await this.store.saveExercise({
+          ...existing,
+          name: this.name().trim(),
+          muscleGroups: [...this.selectedMuscles()],
+          movement: this.movement(),
+          equipment: this.equipment().trim() || undefined,
+          trainingGroupIds: [this.selectedTrainingGroup()],
+          targetRegions: [...this.selectedTargets()],
+          equipmentCategory: this.equipmentCategory() || undefined,
+          imageDataUrl: this.imageDataUrl(),
+          custom: true
+        });
+      } else {
+        await this.store.addExercise(
+          this.name(),
+          [...this.selectedMuscles()],
+          this.movement(),
+          this.equipment(),
+          [this.selectedTrainingGroup()],
+          [...this.selectedTargets()],
+          this.equipmentCategory() || undefined,
+          this.catalogId,
+          this.imageDataUrl()
+        );
+      }
+    } catch (error) {
+      console.error('Não foi possível salvar o exercício.', error);
+      this.error.set('Não foi possível salvar o exercício. Tente novamente.');
+      return;
+    }
     this.name.set('');
     this.equipment.set('');
     this.equipmentCategory.set('');
@@ -143,9 +180,65 @@ export class LibraryPage {
     this.selectedTrainingGroup.set('');
     this.selectedTargets.set(new Set());
     this.adding.set(false);
+    this.editingExercise.set(null);
+    this.imageDataUrl.set(undefined);
+  }
+
+  newExercise(): void {
+    this.editingExercise.set(null);
+    this.name.set('');
+    this.movement.set('push');
+    this.equipment.set('');
+    this.equipmentCategory.set('');
+    this.imageDataUrl.set(undefined);
+    this.selectedMuscles.set(new Set());
+    this.selectedTrainingGroup.set('');
+    this.selectedTargets.set(new Set());
+    this.error.set('');
+    this.adding.set(true);
+  }
+
+  editExercise(exercise: Exercise): void {
+    this.editingExercise.set(exercise);
+    this.name.set(exercise.name);
+    this.movement.set(exercise.movement);
+    this.equipment.set(exercise.equipment ?? '');
+    this.equipmentCategory.set(exercise.equipmentCategory ?? '');
+    this.imageDataUrl.set(exercise.imageDataUrl);
+    this.selectedMuscles.set(new Set(exercise.muscleGroups));
+    this.selectedTrainingGroup.set(exercise.trainingGroupIds?.[0] ?? '');
+    this.selectedTargets.set(new Set(exercise.targetRegions ?? []));
+    this.error.set('');
+    this.adding.set(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   prettyMuscle(muscle: string): string {
     return muscleLabel(muscle);
+  }
+
+  async selectImage(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = '';
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 1024 * 1024) {
+      this.error.set('Escolha uma imagem JPEG, PNG ou WebP de até 1 MB.');
+      return;
+    }
+    try {
+      const image = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string'
+          ? resolve(reader.result) : reject(new Error('Imagem inválida.'));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      this.imageDataUrl.set(image);
+      this.error.set('');
+    } catch (error) {
+      console.error('Não foi possível ler a imagem.', error);
+      this.error.set('Não foi possível ler a imagem. Tente novamente.');
+    }
   }
 }

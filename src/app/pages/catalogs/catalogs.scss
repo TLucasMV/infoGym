@@ -1,0 +1,33 @@
+.catalogs-page, header, .editor, .catalog-link {
+  display: grid;
+  gap: 0.75rem;
+}
+
+h1, h2, p { margin: 0; }
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.05rem; }
+p, small { color: var(--muted); font-size: 0.8rem; }
+header .primary { padding: 0 1rem; justify-self: start; }
+.editor .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.error { color: #ff9a8b; }
+.catalog { display: grid; gap: 1rem; }
+.catalog-link strong { font-size: 1.15rem; overflow-wrap: anywhere; }
+.gyms { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.gyms span {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid #70402c;
+  border-radius: 999px;
+  color: var(--red-bright);
+  font-size: 0.7rem;
+}
+.catalog-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.catalog-actions button { padding: 0 0.7rem; }
+.import-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.import-actions button, .upload { padding: 0 0.8rem; }
+.upload { position: relative; cursor: pointer; }
+.upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.import-rows { display: grid; gap: 0.5rem; max-height: 18rem; overflow-y: auto; }
+.import-rows label { display: flex; align-items: center; gap: 0.7rem; }
+.import-rows input { width: 22px; min-height: 22px; }
+.import-rows span { display: grid; gap: 0.2rem; }
+.import-rows strong { color: var(--text); }

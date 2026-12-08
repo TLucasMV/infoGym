@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using InfoGym.Api.Data;
 using InfoGym.Api.Services;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ namespace InfoGym.Api;
 
 public static class SyncEndpoints
 {
-    private static readonly string[] Kinds = ["gym", "exercise", "training-group", "workout", "image"];
+    private static readonly string[] Kinds = ["gym", "exercise", "training-group", "workout", "image", "catalog"];
 
     public static void MapSync(this WebApplication app)
     {
@@ -53,9 +54,52 @@ public static class SyncEndpoints
                 return Results.BadRequest(new { error = "The sync payload must be an object." });
             }
 
-            var json = document.RootElement.GetRawText();
             var userId = Auth.UserId(principal);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var record = await db.SyncRecords.FindAsync([userId, kind, entityId], cancellationToken);
+            var payload = JsonNode.Parse(document.RootElement.GetRawText())!.AsObject();
+            if (kind == "exercise")
+            {
+                if (request.Headers["X-InfoGym-Exercise-Revision"] != "2" ||
+                    payload["entity"] is not JsonObject entity || !payload.ContainsKey("previous") ||
+                    StringValue(entity["id"]) != entityId ||
+                    (payload["previous"] is not null && payload["previous"] is not JsonObject))
+                    return Results.Conflict(new { error = "Update the application before synchronizing exercises." });
+                var previous = payload["previous"] as JsonObject;
+                if (previous is not null && StringValue(previous["id"]) != entityId)
+                    return Results.BadRequest(new { error = "Invalid exercise revision." });
+                var remote = record is { Deleted: false } ? JsonNode.Parse(record.Json) as JsonObject : null;
+                if (remote is not null && !JsonNode.DeepEquals(remote, previous) && !JsonNode.DeepEquals(remote, entity))
+                    return Results.Conflict(new { error = "Exercise changed on another device." });
+                if (remote is null && record is not null && previous is not null)
+                    return Results.Conflict(new { error = "Exercise was deleted on another device." });
+                if (!await SnapshotWorkouts(db, userId, entityId, remote ?? previous, cancellationToken))
+                    return Results.Conflict(new { error = "An older workout cannot be safely preserved." });
+                payload = (JsonObject)entity.DeepClone();
+            }
+            else if (kind == "catalog")
+            {
+                if (request.Headers["X-InfoGym-Catalog-Revision"] != "2" ||
+                    payload["entity"] is not JsonObject entity || !payload.ContainsKey("previous") ||
+                    StringValue(entity["id"]) != entityId ||
+                    (payload["previous"] is not null && payload["previous"] is not JsonObject))
+                    return Results.Conflict(new { error = "Update the application before synchronizing catalogs." });
+                var previous = payload["previous"] as JsonObject;
+                if (previous is not null && StringValue(previous["id"]) != entityId)
+                    return Results.BadRequest(new { error = "Invalid catalog revision." });
+                var remote = record is { Deleted: false } ? JsonNode.Parse(record.Json) as JsonObject : null;
+                if (remote is not null && !JsonNode.DeepEquals(remote, previous) && !JsonNode.DeepEquals(remote, entity))
+                    return Results.Conflict(new { error = "Catalog changed on another device." });
+                if (record is { Deleted: true })
+                    return Results.Conflict(new { error = "Catalog was deleted on another device." });
+                payload = (JsonObject)entity.DeepClone();
+            }
+            else if (kind == "workout" && !PreserveWorkoutSnapshots(payload, record))
+            {
+                return Results.Conflict(new { error = "Update the application to preserve workout history." });
+            }
+
+            var json = payload.ToJsonString();
             if (record is null)
             {
                 db.SyncRecords.Add(new SyncRecord
@@ -75,6 +119,7 @@ public static class SyncEndpoints
             }
 
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return Results.NoContent();
         });
 
@@ -90,9 +135,18 @@ public static class SyncEndpoints
             {
                 return Results.BadRequest(new { error = "Invalid sync item." });
             }
+            if (kind == "catalog")
+                return Results.Conflict(new { error = "Catalog deletion is not supported." });
 
             var userId = Auth.UserId(principal);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var record = await db.SyncRecords.FindAsync([userId, kind, entityId], cancellationToken);
+            if (kind == "exercise")
+            {
+                var previous = record is { Deleted: false } ? JsonNode.Parse(record.Json) as JsonObject : null;
+                if (!await SnapshotWorkouts(db, userId, entityId, previous, cancellationToken))
+                    return Results.Conflict(new { error = "An older workout cannot be safely preserved." });
+            }
             if (record is null)
             {
                 db.SyncRecords.Add(new SyncRecord
@@ -122,9 +176,11 @@ public static class SyncEndpoints
                     photos.Delete(userId, image.FileName);
                     db.Images.Remove(image);
                 }
+
             }
 
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return Results.NoContent();
         });
 
@@ -192,4 +248,59 @@ public static class SyncEndpoints
                 : Results.File(path, image!.MimeType);
         });
     }
+
+    private static async Task<bool> SnapshotWorkouts(
+        InfoGymDbContext db, long userId, string exerciseId, JsonObject? previous, CancellationToken ct)
+    {
+        var workouts = await db.SyncRecords
+            .Where(item => item.UserId == userId && item.Kind == "workout" && !item.Deleted)
+            .ToListAsync(ct);
+        foreach (var workout in workouts)
+        {
+            if (JsonNode.Parse(workout.Json) is not JsonObject root || root["exercises"] is not JsonArray entries)
+                return false;
+            var changed = false;
+            foreach (var value in entries)
+            {
+                if (value is not JsonObject entry) return false;
+                if (StringValue(entry["exerciseId"]) != exerciseId || entry["exerciseSnapshot"] is not null)
+                    continue;
+                if (previous is null) return false;
+                entry["exerciseSnapshot"] = previous.DeepClone();
+                changed = true;
+            }
+            if (changed)
+            {
+                workout.Json = root.ToJsonString();
+                workout.UpdatedAt = DateTimeOffset.UtcNow;
+            }
+        }
+        return true;
+    }
+
+    private static bool PreserveWorkoutSnapshots(JsonObject incoming, SyncRecord? record)
+    {
+        if (incoming["exercises"] is not JsonArray entries) return false;
+        var previous = record is { Deleted: false } ? JsonNode.Parse(record.Json) as JsonObject : null;
+        if (previous?["trainingGroupNames"] is JsonArray groupNames)
+            incoming["trainingGroupNames"] = groupNames.DeepClone();
+        var previousEntries = previous?["exercises"] as JsonArray;
+        foreach (var value in entries)
+        {
+            if (value is not JsonObject entry) return false;
+            var entryId = StringValue(entry["id"]);
+            var exerciseId = StringValue(entry["exerciseId"]);
+            if (string.IsNullOrEmpty(entryId) || string.IsNullOrEmpty(exerciseId)) return false;
+            var existing = previousEntries?.OfType<JsonObject>().FirstOrDefault(candidate =>
+                StringValue(candidate["id"]) == entryId && StringValue(candidate["exerciseId"]) == exerciseId);
+            if (existing?["exerciseSnapshot"] is JsonObject snapshot)
+                entry["exerciseSnapshot"] = snapshot.DeepClone();
+            if (entry["exerciseSnapshot"] is not JsonObject current ||
+                StringValue(current["id"]) != exerciseId) return false;
+        }
+        return true;
+    }
+
+    private static string? StringValue(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }

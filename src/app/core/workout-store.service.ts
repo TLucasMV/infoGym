@@ -2,6 +2,8 @@ import { computed, Injectable, signal } from '@angular/core';
 import { getDatabase } from './database';
 import {
   Exercise,
+  ExerciseCatalog,
+  catalogSyncChange,
   Gym,
   isExerciseRecorded,
   MuscleGroup,
@@ -12,13 +14,29 @@ import {
   WorkoutSet
 } from './models';
 import {
-  legacyExercises, legacyTrainingGroups, seedExercises, seedGyms, seedTrainingGroups
+  legacyExercises, legacyTrainingGroups, seedExercises, seedTrainingGroups
 } from './seed-data';
+import { ImportedExercise } from './catalog-import';
 
 const legacyExerciseIds = new Set(legacyExercises.map((exercise) => exercise.id));
+export const defaultCatalogId = 'catalog-bora-frango';
 
 function createId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
+}
+
+function selectableGroups(groups: TrainingGroup[], exercises: Exercise[]): TrainingGroup[] {
+  const customizedGroupIds = new Set(
+    exercises.filter((exercise) => exercise.custom)
+      .flatMap((exercise) => exercise.trainingGroupIds ?? [])
+  );
+  return groups.filter((group) => {
+    const original = legacyTrainingGroups.find((candidate) => candidate.id === group.id);
+    return !original || group.custom || customizedGroupIds.has(group.id) ||
+      group.name !== original.name ||
+      group.regions.length !== original.regions.length ||
+      group.regions.some((region, index) => region !== original.regions[index]);
+  });
 }
 
 @Injectable({ providedIn: 'root' })
@@ -26,22 +44,14 @@ export class WorkoutStore {
   readonly ready = signal(false);
   readonly revision = signal(0);
   readonly gyms = signal<Gym[]>([]);
+  readonly selectableGyms = computed(() => this.gyms().filter((gym) =>
+    gym.id !== 'my-gym' || (gym.name !== 'Minha academia' && gym.name !== 'My Gym')
+  ));
   readonly trainingGroups = signal<TrainingGroup[]>([]);
   readonly exercises = signal<Exercise[]>([]);
+  readonly catalogs = signal<ExerciseCatalog[]>([]);
   readonly workouts = signal<Workout[]>([]);
-  readonly selectableTrainingGroups = computed(() => {
-    const customizedGroupIds = new Set(
-      this.exercises().filter((exercise) => exercise.custom)
-        .flatMap((exercise) => exercise.trainingGroupIds ?? [])
-    );
-    return this.trainingGroups().filter((group) => {
-      const original = legacyTrainingGroups.find((candidate) => candidate.id === group.id);
-      return !original || group.custom || customizedGroupIds.has(group.id) ||
-        group.name !== original.name ||
-        group.regions.length !== original.regions.length ||
-        group.regions.some((region, index) => region !== original.regions[index]);
-    });
-  });
+  readonly selectableTrainingGroups = computed(() => selectableGroups(this.trainingGroups(), this.exercises()));
   readonly selectableExercises = computed(() => {
     const groupIds = new Set(this.selectableTrainingGroups().map((group) => group.id));
     return this.exercises().filter((exercise) =>
@@ -64,13 +74,7 @@ export class WorkoutStore {
     }
 
     const db = await getDatabase();
-    const transaction = db.transaction(['gyms', 'exercises', 'trainingGroups'], 'readwrite');
-    for (const gym of seedGyms) {
-      const existing = await transaction.objectStore('gyms').get(gym.id);
-      if (!existing || (gym.id === 'my-gym' && existing.name === 'My Gym')) {
-        await transaction.objectStore('gyms').put(gym);
-      }
-    }
+    const transaction = db.transaction(['exercises', 'trainingGroups', 'catalogs', 'gyms'], 'readwrite');
     for (const exercise of seedExercises) {
       const existing = await transaction.objectStore('exercises').get(exercise.id);
       if (!existing) {
@@ -83,6 +87,22 @@ export class WorkoutStore {
         await transaction.objectStore('trainingGroups').put(group);
       }
     }
+    if (!await transaction.objectStore('catalogs').get(defaultCatalogId)) {
+      const exercises = await transaction.objectStore('exercises').getAll();
+      const groups = await transaction.objectStore('trainingGroups').getAll();
+      const gyms = await transaction.objectStore('gyms').getAll();
+      const groupIds = new Set(selectableGroups(groups, exercises).map(group => group.id));
+      await transaction.objectStore('catalogs').put({
+        id: defaultCatalogId,
+        name: 'Bora Frango!',
+        gymNames: gyms.filter(gym => gym.id !== 'my-gym' || !['Minha academia', 'My Gym'].includes(gym.name))
+          .map(gym => gym.name),
+        exerciseIds: exercises.filter(exercise => !legacyExerciseIds.has(exercise.id) || exercise.custom ||
+          exercise.trainingGroupIds?.some(id => groupIds.has(id))).map(exercise => exercise.id),
+        order: 0,
+        createdAt: new Date().toISOString()
+      });
+    }
     await transaction.done;
 
     await this.refresh();
@@ -91,22 +111,109 @@ export class WorkoutStore {
 
   async refresh(): Promise<void> {
     const db = await getDatabase();
-    const [gyms, trainingGroups, exercises, workouts] = await Promise.all([
+    const [gyms, trainingGroups, exercises, workouts, catalogs] = await Promise.all([
       db.getAll('gyms'),
       db.getAll('trainingGroups'),
       db.getAll('exercises'),
-      db.getAll('workouts')
+      db.getAll('workouts'),
+      db.getAll('catalogs')
     ]);
     this.gyms.set(gyms.sort((a, b) => a.name.localeCompare(b.name)));
     this.trainingGroups.set(
       trainingGroups.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
     );
     this.exercises.set(exercises.sort((a, b) => a.name.localeCompare(b.name)));
+    this.catalogs.set(catalogs.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'pt-BR')));
     this.workouts.set(workouts.sort((a, b) => b.startedAt.localeCompare(a.startedAt)));
+  }
+
+  async snapshotLegacyWorkouts(): Promise<void> {
+    const db = await getDatabase();
+    const tx = db.transaction(['exercises', 'workouts', 'syncQueue'], 'readwrite');
+    const exercises = new Map((await tx.objectStore('exercises').getAll()).map(exercise => [exercise.id, exercise]));
+    const updates: Workout[] = [];
+    for (const workout of await tx.objectStore('workouts').getAll()) {
+      let changed = false;
+      const entries = workout.exercises.map(entry => {
+        if (entry.exerciseSnapshot) return entry;
+        const exercise = exercises.get(entry.exerciseId);
+        if (!exercise) throw new Error('Um treino antigo usa um exercício que não está disponível. Sincronização interrompida para proteger o histórico.');
+        changed = true;
+        return { ...entry, exerciseSnapshot: structuredClone(exercise) };
+      });
+      if (changed) updates.push({ ...workout, exercises: entries });
+    }
+    for (const workout of updates) {
+      await tx.objectStore('workouts').put(workout);
+      await tx.objectStore('syncQueue').put({
+        id: `workout:${workout.id}`, type: 'workout', entityId: workout.id,
+        createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID()
+      });
+    }
+    await tx.done;
+  }
+
+  async legacyCatalogBeforeSync(): Promise<ExerciseCatalog | undefined> {
+    const db = await getDatabase();
+    const tx = db.transaction(['metadata', 'catalogs'], 'readwrite');
+    const marker = await tx.objectStore('metadata').get('legacy-catalog-migration');
+    if (!marker?.pending) {
+      await tx.done;
+      return undefined;
+    }
+    const catalog = marker.catalog ?? await tx.objectStore('catalogs').get(defaultCatalogId);
+    if (!catalog) {
+      await tx.done;
+      throw new Error('O catálogo original não foi encontrado para a migração.');
+    }
+    if (!marker.catalog) await tx.objectStore('metadata').put({ ...marker, catalog });
+    await tx.done;
+    return catalog;
+  }
+
+  async migrateLegacyCatalog(previous: ExerciseCatalog | undefined, remoteHasDefault: boolean): Promise<void> {
+    if (!previous && remoteHasDefault) return;
+    await this.refresh();
+    const db = await getDatabase();
+    const tx = db.transaction(['catalogs', 'metadata', 'syncQueue'], 'readwrite');
+    const current = await tx.objectStore('catalogs').get(defaultCatalogId) ?? previous;
+    if (!current) {
+      await tx.done;
+      throw new Error('O catálogo original não foi encontrado para a migração.');
+    }
+    const claimed = new Set(this.catalogs().filter(catalog => catalog.id !== defaultCatalogId)
+      .flatMap(catalog => catalog.exerciseIds));
+    const remoteLegacy = remoteHasDefault ? [] : this.selectableExercises()
+      .filter(exercise => !claimed.has(exercise.id)).map(exercise => exercise.id);
+    const exerciseIds = [...new Set([...current.exerciseIds, ...(previous?.exerciseIds ?? []), ...remoteLegacy])];
+    const gymNames = [...new Set([
+      ...current.gymNames, ...(previous?.gymNames ?? []),
+      ...(remoteHasDefault ? [] : this.selectableGyms().map(gym => gym.name))
+    ])];
+    const updated = { ...current, exerciseIds, gymNames };
+    if (JSON.stringify(updated) !== JSON.stringify(current) || !remoteHasDefault) {
+      await tx.objectStore('catalogs').put(updated);
+      const pending = await tx.objectStore('syncQueue').get(`catalog:${current.id}`);
+      await tx.objectStore('syncQueue').put(catalogSyncChange(updated, current, pending));
+    }
+    await tx.objectStore('metadata').delete('legacy-catalog-migration');
+    await tx.done;
   }
 
   gymName(gymId: string): string {
     return this.gyms().find((gym) => gym.id === gymId)?.name ?? 'Academia não identificada';
+  }
+
+  workoutLocation(workout: Workout): string {
+    return workout.catalogName || this.gymName(workout.gymId);
+  }
+
+  exercisesForWorkout(workout: Workout): Exercise[] {
+    if (!workout.catalogId) return this.exercises();
+    const catalog = this.catalogs().find(item => item.id === workout.catalogId);
+    if (!catalog) return [];
+    const ids = new Set(catalog.exerciseIds);
+    return this.exercises().filter(exercise => ids.has(exercise.id));
   }
 
   exerciseName(exerciseId: string): string {
@@ -115,6 +222,14 @@ export class WorkoutStore {
 
   exercise(exerciseId: string): Exercise | undefined {
     return this.exercises().find((exercise) => exercise.id === exerciseId);
+  }
+
+  workoutExercise(entry: WorkoutExercise): Exercise | undefined {
+    return entry.exerciseSnapshot ?? this.exercise(entry.exerciseId);
+  }
+
+  workoutExerciseName(entry: WorkoutExercise): string {
+    return this.workoutExercise(entry)?.name ?? 'Exercício';
   }
 
   trainingGroup(groupId: string): TrainingGroup | undefined {
@@ -127,7 +242,7 @@ export class WorkoutStore {
       .filter((group): group is TrainingGroup => !!group)
       .map((group) => {
         const trained = new Set(workout.exercises.filter(isExerciseRecorded).flatMap((entry) => {
-          const exercise = this.exercise(entry.exerciseId);
+          const exercise = this.workoutExercise(entry);
           return exercise?.trainingGroupIds?.includes(group.id) ? exercise.targetRegions ?? [] : [];
         }));
         return { group, regions: group.regions.filter((region) => !trained.has(region)) };
@@ -145,7 +260,7 @@ export class WorkoutStore {
     const used = new Set(workout.exercises.map((entry) => entry.exerciseId));
     if (missing.length) {
       for (const item of missing) {
-        const exercise = this.exercises().find((candidate) =>
+        const exercise = this.exercisesForWorkout(workout).find((candidate) =>
           !used.has(candidate.id) &&
           candidate.trainingGroupIds?.includes(item.group.id) &&
           candidate.targetRegions?.some((region) => item.regions.includes(region))
@@ -164,7 +279,7 @@ export class WorkoutStore {
       groups.sort((a, b) => Number(b.id === suggested.id) - Number(a.id === suggested.id));
     }
     for (const group of groups) {
-      const exercise = this.exercises().find((candidate) =>
+      const exercise = this.exercisesForWorkout(workout).find((candidate) =>
         !used.has(candidate.id) && candidate.trainingGroupIds?.includes(group.id) &&
         candidate.targetRegions?.some((region) => group.regions.includes(region))
       );
@@ -176,9 +291,13 @@ export class WorkoutStore {
   }
 
   async addGym(name: string): Promise<Gym> {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      throw new Error('Informe o nome da academia.');
+    }
     const gym: Gym = {
       id: createId('gym'),
-      name: name.trim(),
+      name: trimmedName,
       createdAt: new Date().toISOString()
     };
     const db = await getDatabase();
@@ -189,7 +308,7 @@ export class WorkoutStore {
       type: 'gym',
       entityId: gym.id,
       createdAt: gym.createdAt,
-      attempts: 0
+      attempts: 0, changeId: crypto.randomUUID()
     });
     await transaction.done;
     this.gyms.update((gyms) => [...gyms, gym].sort((a, b) => a.name.localeCompare(b.name)));
@@ -204,7 +323,9 @@ export class WorkoutStore {
     equipment?: string,
     trainingGroupIds: string[] = [],
     targetRegions: string[] = [],
-    equipmentCategory?: Exercise['equipmentCategory']
+    equipmentCategory?: Exercise['equipmentCategory'],
+    catalogId = defaultCatalogId,
+    imageDataUrl?: string
   ): Promise<Exercise> {
     const exercise: Exercise = {
       id: createId('exercise'),
@@ -215,24 +336,200 @@ export class WorkoutStore {
       targetRegions,
       equipment: equipment?.trim() || undefined,
       equipmentCategory,
+      imageDataUrl,
       custom: true
     };
     const db = await getDatabase();
-    const transaction = db.transaction(['exercises', 'syncQueue'], 'readwrite');
+    const transaction = db.transaction(['exercises', 'catalogs', 'syncQueue'], 'readwrite');
+    const catalog = await transaction.objectStore('catalogs').get(catalogId);
+    if (!catalog) {
+      await transaction.done;
+      throw new Error('Catálogo não encontrado.');
+    }
+    if (catalog.followedShareId) {
+      await transaction.done;
+      throw new Error('Este catálogo é acompanhado e não pode ser editado.');
+    }
     await transaction.objectStore('exercises').put(exercise);
+    const updatedCatalog = { ...catalog, exerciseIds: [...catalog.exerciseIds, exercise.id] };
+    await transaction.objectStore('catalogs').put(updatedCatalog);
     await transaction.objectStore('syncQueue').put({
       id: `exercise:${exercise.id}`,
       type: 'exercise',
       entityId: exercise.id,
       createdAt: new Date().toISOString(),
-      attempts: 0
+      attempts: 0, changeId: crypto.randomUUID(), previousExercise: null
     });
+    const pending = await transaction.objectStore('syncQueue').get(`catalog:${catalog.id}`);
+    await transaction.objectStore('syncQueue').put(catalogSyncChange(updatedCatalog, catalog, pending));
     await transaction.done;
     this.exercises.update((items) =>
       [...items, exercise].sort((a, b) => a.name.localeCompare(b.name))
     );
+    this.catalogs.update(items => items.map(item => item.id === catalog.id ? updatedCatalog : item));
     this.revision.update((value) => value + 1);
     return exercise;
+  }
+
+  async saveCatalog(catalog: ExerciseCatalog): Promise<void> {
+    if (!catalog.name.trim()) throw new Error('Informe o nome do catálogo.');
+    const updated = {
+      ...catalog,
+      name: catalog.name.trim(),
+      gymNames: catalog.gymNames.map(name => name.trim()).filter(Boolean)
+    };
+    const db = await getDatabase();
+    const tx = db.transaction(['catalogs', 'syncQueue'], 'readwrite');
+    const previous = await tx.objectStore('catalogs').get(updated.id);
+    if (previous?.followedShareId && (
+      updated.name !== previous.name ||
+      JSON.stringify(updated.gymNames) !== JSON.stringify(previous.gymNames) ||
+      JSON.stringify(updated.exerciseIds) !== JSON.stringify(previous.exerciseIds) ||
+      updated.followedShareId !== previous.followedShareId
+    )) {
+      await tx.done;
+      throw new Error('Este catálogo é acompanhado e não pode ser editado.');
+    }
+    await tx.objectStore('catalogs').put(updated);
+    const pending = await tx.objectStore('syncQueue').get(`catalog:${updated.id}`);
+    await tx.objectStore('syncQueue').put(catalogSyncChange(updated, previous ?? null, pending));
+    await tx.done;
+    this.catalogs.update(items =>
+      [...items.filter(item => item.id !== updated.id), updated]
+        .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'pt-BR'))
+    );
+    this.revision.update(value => value + 1);
+  }
+
+  async createCatalog(name: string, gymNames: string[]): Promise<ExerciseCatalog> {
+    const catalog: ExerciseCatalog = {
+      id: createId('catalog'),
+      name,
+      gymNames,
+      exerciseIds: [],
+      order: this.catalogs().length,
+      createdAt: new Date().toISOString()
+    };
+    await this.saveCatalog(catalog);
+    return catalog;
+  }
+
+  async saveExercise(exercise: Exercise): Promise<void> {
+    const name = exercise.name.trim();
+    if (!name) throw new Error('Informe o nome do exercício.');
+    const db = await getDatabase();
+    const tx = db.transaction(['exercises', 'workouts', 'syncQueue'], 'readwrite');
+    const previous = await tx.objectStore('exercises').get(exercise.id);
+    if (!previous) {
+      await tx.done;
+      throw new Error('Exercício não encontrado.');
+    }
+    if (previous.followedShareId) {
+      await tx.done;
+      throw new Error('Este exercício pertence a um catálogo acompanhado.');
+    }
+    const pendingExercise = await tx.objectStore('syncQueue').get(`exercise:${exercise.id}`);
+
+    for (const workout of await tx.objectStore('workouts').getAll()) {
+      let changed = false;
+      const entries = workout.exercises.map(entry => {
+        if (entry.exerciseId !== previous.id || entry.exerciseSnapshot) return entry;
+        changed = true;
+        return { ...entry, exerciseSnapshot: structuredClone(previous) };
+      });
+      if (changed) {
+        await tx.objectStore('workouts').put({ ...workout, exercises: entries });
+        const key = `workout:${workout.id}`;
+        await tx.objectStore('syncQueue').put({
+          id: key, type: 'workout', entityId: workout.id,
+          createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID()
+        });
+      }
+    }
+
+    await tx.objectStore('exercises').put({ ...exercise, name });
+    await tx.objectStore('syncQueue').put({
+      id: `exercise:${exercise.id}`, type: 'exercise', entityId: exercise.id,
+      createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(),
+      previousExercise: pendingExercise ? pendingExercise.previousExercise : previous
+    });
+    await tx.done;
+    await this.refresh();
+    this.revision.update(value => value + 1);
+  }
+
+  async duplicateCatalog(catalog: ExerciseCatalog, name: string, gymNames: string[]): Promise<ExerciseCatalog> {
+    if (!name.trim()) throw new Error('Informe o nome do catálogo.');
+    const originals = catalog.exerciseIds.map(id => this.exercise(id)).filter((item): item is Exercise => !!item);
+    if (originals.length !== catalog.exerciseIds.length) {
+      throw new Error('Não foi possível encontrar todos os exercícios do catálogo.');
+    }
+    const groupIds = new Set(originals.flatMap(item => item.trainingGroupIds ?? []));
+    const originalGroups = [...groupIds].map(id => this.trainingGroup(id));
+    if (originalGroups.some(group => !group)) throw new Error('Não foi possível encontrar todos os grupos do catálogo.');
+    const groups = originalGroups.map(group => {
+      const { followedShareId: _, ...original } = structuredClone(group!);
+      return { ...original, id: createId('training-group'), custom: true };
+    });
+    const groupMap = new Map([...groupIds].map((id, index) => [id, groups[index].id]));
+    const copies = originals.map(item => {
+      const { followedShareId: _, ...original } = structuredClone(item);
+      return {
+        ...original, id: createId('exercise'), custom: true,
+        trainingGroupIds: item.trainingGroupIds?.map(id => groupMap.get(id)!)
+      };
+    });
+
+    const result: ExerciseCatalog = {
+      id: createId('catalog'), name: name.trim(), gymNames: gymNames.map(item => item.trim()).filter(Boolean),
+      exerciseIds: copies.map(item => item.id), order: this.catalogs().length, createdAt: new Date().toISOString()
+    };
+    const db = await getDatabase();
+    const tx = db.transaction(['catalogs', 'exercises', 'trainingGroups', 'syncQueue'], 'readwrite');
+    for (const group of groups) {
+      await tx.objectStore('trainingGroups').put(group);
+      await tx.objectStore('syncQueue').put({
+        id: `training-group:${group.id}`, type: 'training-group', entityId: group.id,
+        createdAt: result.createdAt, attempts: 0, changeId: crypto.randomUUID()
+      });
+    }
+    for (const copy of copies) {
+      await tx.objectStore('exercises').put(copy);
+      await tx.objectStore('syncQueue').put({
+        id: `exercise:${copy.id}`, type: 'exercise', entityId: copy.id,
+        createdAt: result.createdAt, attempts: 0, changeId: crypto.randomUUID(), previousExercise: null
+      });
+    }
+    await tx.objectStore('catalogs').put(result);
+    await tx.objectStore('syncQueue').put(catalogSyncChange(result, null));
+    await tx.done;
+    await this.refresh();
+    this.revision.update(value => value + 1);
+    return result;
+  }
+
+  async importCatalog(name: string, gymNames: string[], rows: ImportedExercise[]): Promise<ExerciseCatalog> {
+    if (!name.trim() || !rows.length) throw new Error('Informe o nome e selecione pelo menos um exercício.');
+    const exercises: Exercise[] = rows.map(row => ({ ...row, id: createId('exercise') }));
+    const catalog: ExerciseCatalog = {
+      id: createId('catalog'), name: name.trim(), gymNames: gymNames.map(item => item.trim()).filter(Boolean),
+      exerciseIds: exercises.map(item => item.id), order: this.catalogs().length, createdAt: new Date().toISOString()
+    };
+    const db = await getDatabase();
+    const tx = db.transaction(['catalogs', 'exercises', 'syncQueue'], 'readwrite');
+    for (const exercise of exercises) {
+      await tx.objectStore('exercises').put(exercise);
+      await tx.objectStore('syncQueue').put({
+        id: `exercise:${exercise.id}`, type: 'exercise', entityId: exercise.id,
+        createdAt: catalog.createdAt, attempts: 0, changeId: crypto.randomUUID(), previousExercise: null
+      });
+    }
+    await tx.objectStore('catalogs').put(catalog);
+    await tx.objectStore('syncQueue').put(catalogSyncChange(catalog, null));
+    await tx.done;
+    await this.refresh();
+    this.revision.update(value => value + 1);
+    return catalog;
   }
 
   async addTrainingGroup(name: string, regions: string[]): Promise<TrainingGroup> {
@@ -250,10 +547,14 @@ export class WorkoutStore {
   async saveTrainingGroup(group: TrainingGroup): Promise<void> {
     const db = await getDatabase();
     const transaction = db.transaction(
-      ['trainingGroups', 'exercises', 'syncQueue'],
+      ['trainingGroups', 'exercises', 'workouts', 'syncQueue'],
       'readwrite'
     );
     const existing = await transaction.objectStore('trainingGroups').get(group.id);
+    if (existing?.followedShareId) {
+      await transaction.done;
+      throw new Error('Este grupo pertence a um catálogo acompanhado.');
+    }
     const renamedRegions = new Map<string, string>();
     existing?.regions.forEach((region, index) => {
       if (group.regions[index] && group.regions[index] !== region) {
@@ -262,6 +563,7 @@ export class WorkoutStore {
     });
     await transaction.objectStore('trainingGroups').put(group);
     if (renamedRegions.size) {
+      const changedExercises = new Map<string, Exercise>();
       for (const exercise of await transaction.objectStore('exercises').getAll()) {
         if (!exercise.trainingGroupIds?.includes(group.id) || !exercise.targetRegions) {
           continue;
@@ -272,14 +574,37 @@ export class WorkoutStore {
             (region) => renamedRegions.get(region) ?? region
           )
         };
+        if (updatedExercise.targetRegions.every((region, index) => region === exercise.targetRegions![index])) {
+          continue;
+        }
+        changedExercises.set(exercise.id, exercise);
         await transaction.objectStore('exercises').put(updatedExercise);
+        const pending = await transaction.objectStore('syncQueue').get(`exercise:${updatedExercise.id}`);
         await transaction.objectStore('syncQueue').put({
           id: `exercise:${updatedExercise.id}`,
           type: 'exercise',
           entityId: updatedExercise.id,
           createdAt: new Date().toISOString(),
-          attempts: 0
+          attempts: 0, changeId: crypto.randomUUID(),
+          previousExercise: pending ? pending.previousExercise : exercise
         });
+      }
+      for (const workout of await transaction.objectStore('workouts').getAll()) {
+        let changed = false;
+        const entries = workout.exercises.map(entry => {
+          const previous = changedExercises.get(entry.exerciseId);
+          if (!previous || entry.exerciseSnapshot) return entry;
+          changed = true;
+          return { ...entry, exerciseSnapshot: structuredClone(previous) };
+        });
+        if (changed) {
+          await transaction.objectStore('workouts').put({ ...workout, exercises: entries });
+          const key = `workout:${workout.id}`;
+          await transaction.objectStore('syncQueue').put({
+            id: key, type: 'workout', entityId: workout.id,
+            createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID()
+          });
+        }
       }
     }
     await transaction.objectStore('syncQueue').put({
@@ -287,7 +612,7 @@ export class WorkoutStore {
       type: 'training-group',
       entityId: group.id,
       createdAt: new Date().toISOString(),
-      attempts: 0
+      attempts: 0, changeId: crypto.randomUUID()
     });
     await transaction.done;
     this.trainingGroups.update((groups) =>
@@ -299,11 +624,13 @@ export class WorkoutStore {
     this.revision.update((value) => value + 1);
   }
 
-  async startWorkout(gymId: string, trainingGroupIds: string[]): Promise<Workout> {
+  async startWorkout(gymId: string, trainingGroupIds: string[], catalog?: ExerciseCatalog): Promise<Workout> {
     const now = new Date().toISOString();
     const workout: Workout = {
       id: createId('workout'),
       gymId,
+      catalogId: catalog?.id,
+      catalogName: catalog?.name,
       kind: 'strength',
       trainingGroupIds,
       startedAt: now,
@@ -317,11 +644,13 @@ export class WorkoutStore {
     return workout;
   }
 
-  async startCardioWorkout(gymId: string): Promise<Workout> {
+  async startCardioWorkout(gymId: string, catalog?: ExerciseCatalog): Promise<Workout> {
     const now = new Date().toISOString();
     const workout: Workout = {
       id: createId('workout'),
       gymId,
+      catalogId: catalog?.id,
+      catalogName: catalog?.name,
       kind: 'cardio',
       startedAt: now,
       status: 'active',
@@ -397,8 +726,8 @@ export class WorkoutStore {
           .flatMap((workout) =>
             workout.exercises.flatMap((entry) =>
               isExerciseRecorded(entry)
-                ? (this.exercise(entry.exerciseId)?.trainingGroupIds?.includes(focusedGroup.id)
-                    ? this.exercise(entry.exerciseId)?.targetRegions ?? []
+                ? (this.workoutExercise(entry)?.trainingGroupIds?.includes(focusedGroup.id)
+                    ? this.workoutExercise(entry)?.targetRegions ?? []
                     : [])
                 : []
             )
@@ -454,9 +783,14 @@ export class WorkoutStore {
   }
 
   addWorkoutExercise(workout: Workout, exerciseId: string): Workout {
+    const source = this.exercise(exerciseId);
+    if (!source) {
+      throw new Error('Exercício não encontrado.');
+    }
     const exercise: WorkoutExercise = {
       id: createId('entry'),
       exerciseId,
+      exerciseSnapshot: structuredClone(source),
       sets: [],
       seriesCount: null,
       maxWeight: null,
@@ -488,7 +822,7 @@ export class WorkoutStore {
       type: 'workout',
       entityId: updated.id,
       createdAt: updated.updatedAt,
-      attempts: 0
+      attempts: 0, changeId: crypto.randomUUID()
     });
     await transaction.done;
 
@@ -503,7 +837,10 @@ export class WorkoutStore {
 
   async finishWorkout(workout: Workout): Promise<void> {
     const endedAt = new Date().toISOString();
-    await this.saveWorkout({ ...workout, status: 'completed', endedAt });
+    const trainingGroupNames = (workout.trainingGroupIds ?? [])
+      .map(id => this.trainingGroup(id)?.name)
+      .filter((name): name is string => !!name);
+    await this.saveWorkout({ ...workout, status: 'completed', endedAt, trainingGroupNames });
   }
 
   async deleteWorkout(workoutId: string): Promise<void> {
@@ -518,7 +855,7 @@ export class WorkoutStore {
         type: 'image',
         entityId: image.id,
         createdAt: deletedAt,
-        attempts: 0,
+        attempts: 0, changeId: crypto.randomUUID(),
         deleted: true
       });
     }
@@ -528,7 +865,7 @@ export class WorkoutStore {
       type: 'workout',
       entityId: workoutId,
       createdAt: deletedAt,
-      attempts: 0,
+      attempts: 0, changeId: crypto.randomUUID(),
       deleted: true
     });
     await transaction.done;
@@ -556,7 +893,7 @@ export class WorkoutStore {
         type: 'image',
         entityId: image.id,
         createdAt: image.createdAt,
-        attempts: 0
+        attempts: 0, changeId: crypto.randomUUID()
       })
     );
     await this.saveWorkout({ ...workout, imageIds: [...workout.imageIds, image.id] });
@@ -584,7 +921,7 @@ export class WorkoutStore {
         if (!isExerciseRecorded(entry)) {
           continue;
         }
-        for (const muscle of this.exercise(entry.exerciseId)?.muscleGroups ?? []) {
+        for (const muscle of this.workoutExercise(entry)?.muscleGroups ?? []) {
           completed.add(muscle);
         }
       }

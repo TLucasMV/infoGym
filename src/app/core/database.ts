@@ -1,6 +1,7 @@
 import { DBSchema, IDBPDatabase, openDB } from 'idb';
 import {
   Exercise,
+  ExerciseCatalog,
   Gym,
   StoredImage,
   SyncQueueItem,
@@ -12,6 +13,14 @@ export interface InfoGymDatabase extends DBSchema {
   gyms: {
     key: string;
     value: Gym;
+  };
+  catalogs: {
+    key: string;
+    value: ExerciseCatalog;
+  };
+  metadata: {
+    key: string;
+    value: { key: string; pending: boolean; catalog?: ExerciseCatalog };
   };
   exercises: {
     key: string;
@@ -46,8 +55,8 @@ export interface InfoGymDatabase extends DBSchema {
 let databasePromise: Promise<IDBPDatabase<InfoGymDatabase>> | undefined;
 
 export function getDatabase(): Promise<IDBPDatabase<InfoGymDatabase>> {
-  databasePromise ??= openDB<InfoGymDatabase>('infogym-offline', 2, {
-    upgrade(db, oldVersion) {
+  databasePromise ??= openDB<InfoGymDatabase>('infogym-offline', 4, {
+    upgrade(db, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         db.createObjectStore('gyms', { keyPath: 'id' });
         db.createObjectStore('exercises', { keyPath: 'id' });
@@ -64,6 +73,15 @@ export function getDatabase(): Promise<IDBPDatabase<InfoGymDatabase>> {
       }
       if (oldVersion < 2) {
         db.createObjectStore('trainingGroups', { keyPath: 'id' });
+      }
+      if (oldVersion < 3) {
+        db.createObjectStore('catalogs', { keyPath: 'id' });
+      }
+      if (oldVersion < 4) {
+        db.createObjectStore('metadata', { keyPath: 'key' });
+        if (oldVersion > 0 && oldVersion < 3) {
+          void transaction.objectStore('metadata').put({ key: 'legacy-catalog-migration', pending: true });
+        }
       }
     }
   });

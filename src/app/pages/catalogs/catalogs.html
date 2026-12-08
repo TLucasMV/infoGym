@@ -1,0 +1,83 @@
+<section class="catalogs-page">
+  <header>
+    <span class="eyebrow">SEUS EXERCÍCIOS</span>
+    <h1>Catálogos</h1>
+    <p>Organize seus exercícios por catálogo e coloque seus favoritos no topo.</p>
+    <button class="primary" type="button" (click)="create()">+ Criar catálogo</button>
+    <div class="import-actions">
+      <button class="secondary" type="button" (click)="downloadTemplate()" [disabled]="busy()">Baixar modelo Excel</button>
+      <label class="secondary upload">
+        Importar planilha
+        <input type="file" accept=".xlsx" (change)="upload($event)" [disabled]="busy()" />
+      </label>
+    </div>
+  </header>
+
+  @if (creating()) {
+    <section class="panel editor" aria-labelledby="catalog-form-title">
+      <h2 id="catalog-form-title">{{ editing() ? 'Editar catálogo' : duplicate() ? 'Duplicar catálogo' : 'Novo catálogo' }}</h2>
+      <label>Nome do catálogo
+        <input [ngModel]="name()" (ngModelChange)="name.set($event)" placeholder="Ex.: Treino da Ana" />
+      </label>
+      <label>Academias
+        <input [ngModel]="gyms()" (ngModelChange)="gyms.set($event)" placeholder="Ex.: Motion Fit; Smart Fit" />
+      </label>
+      <p>Separe os nomes com ponto e vírgula. Essas etiquetas ajudam a identificar o catálogo.</p>
+      @if (imported().length) {
+        <h2>Revise os exercícios importados</h2>
+        <p>Desmarque os que você não quer incluir. Você poderá adicionar imagens depois.</p>
+        <div class="import-rows">
+          @for (row of imported(); track $index; let index = $index) {
+            <label>
+              <input type="checkbox" [checked]="row.selected" (change)="toggleImported(index, $any($event.target).checked)" />
+              <span><strong>{{ row.exercise.name }}</strong><small>{{ row.exercise.targetRegions?.join(' · ') }}</small></span>
+            </label>
+          }
+        </div>
+      }
+      <div class="actions">
+        <button class="secondary" type="button" (click)="creating.set(false)" [disabled]="busy()">Cancelar</button>
+        <button class="primary" type="button" (click)="save()" [disabled]="busy()">{{ busy() ? 'Salvando...' : 'Salvar' }}</button>
+      </div>
+    </section>
+  }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @for (catalog of store.catalogs(); track catalog.id; let first = $first; let last = $last) {
+    <article class="panel catalog">
+      <a [routerLink]="['/library', catalog.id]" class="catalog-link">
+        <span class="eyebrow">CATÁLOGO DE EXERCÍCIOS</span>
+        <strong>{{ catalog.name }}</strong>
+        <small>{{ catalog.exerciseIds.length }} exercícios</small>
+        @if (catalog.followedShareId) { <small>Acompanhando {{ catalog.followedOwnerName }} · somente leitura</small> }
+        @if (catalog.publishedShareId) { <small>Publicado</small> }
+        <span class="gyms">
+          @for (gym of catalog.gymNames; track gym) { <span>{{ gym }}</span> }
+        </span>
+      </a>
+      <div class="catalog-actions">
+        <button class="secondary" type="button" [disabled]="first || busy()" (click)="move(catalog, -1)" aria-label="Mover catálogo para cima">↑</button>
+        <button class="secondary" type="button" [disabled]="last || busy()" (click)="move(catalog, 1)" aria-label="Mover catálogo para baixo">↓</button>
+        @if (!catalog.followedShareId) {
+          <button class="secondary" type="button" (click)="edit(catalog)">Editar</button>
+        }
+        <button class="secondary" type="button" (click)="copy(catalog)">Duplicar</button>
+        @if (catalog.publishedShareId; as shareId) {
+          <a class="secondary" [routerLink]="['/shared', shareId]">Link para compartilhar</a>
+          <button class="secondary" type="button" (click)="unpublishing.set(catalog.id)">Despublicar</button>
+        } @else if (!catalog.followedShareId) {
+          <button class="secondary" type="button" [disabled]="busy()" (click)="publish(catalog)">Publicar</button>
+        }
+      </div>
+      @if (unpublishing() === catalog.id) {
+        <div class="editor" role="group" aria-label="Confirmar despublicação">
+          <p>Quem acompanha ficará com a última versão como uma cópia editável.</p>
+          <div class="actions">
+            <button type="button" class="secondary" [disabled]="busy()" (click)="unpublishing.set(null)">Manter publicado</button>
+            <button type="button" class="primary" [disabled]="busy()" (click)="unpublish(catalog)">Despublicar</button>
+          </div>
+        </div>
+      }
+    </article>
+  }
+</section>

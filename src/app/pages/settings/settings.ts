@@ -65,6 +65,64 @@ export class SettingsPage {
     this.busy.set(false);
   }
 
+  async reviewExerciseConflict(): Promise<void> {
+    this.busy.set(true);
+    this.actionMessage.set('');
+    try {
+      await this.sync.reviewExerciseConflict();
+    } catch (error) {
+      this.actionMessage.set(error instanceof Error ? error.message : 'Não foi possível revisar o exercício.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async keepBothExerciseVersions(): Promise<void> {
+    this.busy.set(true);
+    this.actionMessage.set('');
+    try {
+      await this.sync.keepBothExerciseVersions();
+      this.actionMessage.set('As duas versões foram preservadas. A sincronização continuará em seguida.');
+      await this.sync.syncNow();
+      if (this.sync.state() === 'synced') {
+        this.actionMessage.set('As duas versões foram preservadas e a sincronização foi concluída.');
+      }
+    } catch (error) {
+      this.actionMessage.set(error instanceof Error ? error.message : 'Não foi possível preservar as versões.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async reviewCatalogConflict(): Promise<void> {
+    this.busy.set(true);
+    this.actionMessage.set('');
+    try {
+      await this.sync.reviewCatalogConflict();
+    } catch (error) {
+      this.actionMessage.set(error instanceof Error ? error.message : 'Não foi possível revisar o catálogo.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async keepBothCatalogVersions(): Promise<void> {
+    this.busy.set(true);
+    this.actionMessage.set('');
+    try {
+      await this.sync.keepBothCatalogVersions();
+      this.actionMessage.set('Os dois catálogos foram preservados. A sincronização continuará em seguida.');
+      await this.sync.syncNow();
+      if (this.sync.state() === 'synced') {
+        this.actionMessage.set('Os dois catálogos foram preservados e a sincronização foi concluída.');
+      }
+    } catch (error) {
+      this.actionMessage.set(error instanceof Error ? error.message : 'Não foi possível preservar os catálogos.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   syncStateLabel(): string {
     return {
       disabled: 'Aguardando configuração',

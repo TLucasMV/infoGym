@@ -7,13 +7,20 @@ when the phone reconnects.
 
 ## Features
 
-- Start and resume a workout at any configured gym
-- Select an editable muscle group after choosing the gym
+- Select an exercise catalog when starting a workout; gym names are catalog labels
+- Resume workouts using the selected catalog; legacy gym records remain in workout history
+- Select an editable muscle group after choosing the catalog
 - Receive recommendations based on muscle regions not yet covered
 - Review missed groups when a new week starts on Monday
 - Record the number of sets and maximum weight for each exercise, with optional notes
 - Get a suggested exercise for uncovered regions and a warning before finishing early
 - Review detailed set data from older workouts
+- Newly added workout exercises retain a snapshot of their details for history and recommendations
+- Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
+- Publish a catalog and share its link; followers receive updates, while copies are independently editable
+- When a catalog is unpublished, followers keep its last version as an editable copy
+- View a weekly workout streak using Monday–Sunday weeks in Brasília time
+- Find people, follow public profiles, and request access to private profiles
 - Add session and exercise observations
 - Capture or select photos while offline
 - Search workout history and filter it by gym
@@ -74,6 +81,27 @@ mode.
   returns.
 - The API stores SQLite records and image files in the persistent `/data` volume.
 - Authentication uses a secure HttpOnly cookie and every sync request is scoped to its user.
+- Social profiles are public by default; private profiles require approval for new followers.
+  Completed workouts appear in followers' feeds, including exercise names, sets and weights.
+  Workout notes, exercise notes and photos are not included in feed posts. Previously approved
+  followers remain approved if a profile is made private. The feed also shows each active
+  catalog's latest publication or update, and streak milestones every four consecutive
+  Monday–Sunday weeks in Brasília time.
+- Catalog contents require sign-in. Followed catalogs are read-only and refresh during
+  synchronization; a copy is independent. Unpublishing preserves the latest published
+  version for existing followers. Publication updates are checked against synchronized
+  catalog, exercise, and group records to avoid sending stale changes to followers.
+- Spreadsheet imports accept up to 500 exercises and 5 MB compressed, with at most
+  20 MB of expanded data and 10 MB per archive entry. The importer validates and
+  rebuilds the archive before reading it.
+- Exercise edits use revision checks. Conflicting edits and older pending changes without a
+  known prior version stop synchronization rather than silently overwrite workout history.
+  Settings offers to preserve the account version and save the device version as another
+  exercise. Catalog edits also use revision checks; settings can preserve a conflicting
+  device catalog as an independent copy alongside the account version. If publication
+  metadata differs, synchronization stops without changing either version. Update older
+  clients before synchronizing exercises or catalogs. Values already lost before snapshots were
+  introduced cannot be reconstructed.
 
 ## Commands
 
@@ -81,6 +109,8 @@ mode.
 npm start
 npm run build
 npm test
+dotnet build .\api\InfoGym.Api.csproj
+node --test .\api\tests\social.test.mjs
 ```
 
 ## Publish to local IIS

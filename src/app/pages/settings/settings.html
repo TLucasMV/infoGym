@@ -45,7 +45,45 @@
       <strong>{{ syncStateLabel() }}</strong>
     </div>
     @if (sync.error()) {
-      <p class="sync-error">{{ sync.error() }}</p>
+      <p class="sync-error" role="alert">{{ sync.error() }}</p>
+    }
+    @if (sync.exerciseConflictId()) {
+      @if (sync.exerciseConflictReview(); as review) {
+        <div class="conflict-review">
+          <h3>Revisar exercício</h3>
+          <p>Seu aparelho: <strong>{{ review.local.name }}</strong>
+            @if (review.local.targetRegions?.length) { · {{ review.local.targetRegions!.join(', ') }} }
+          </p>
+          @if (review.remote; as remote) {
+            <p>Na conta: <strong>{{ remote.name }}</strong>
+              @if (remote.targetRegions?.length) { · {{ remote.targetRegions!.join(', ') }} }
+            </p>
+          } @else {
+            <p>Este exercício não está disponível na conta.</p>
+          }
+          <p>Vamos manter a versão da conta e salvar a deste aparelho como outro exercício nos mesmos catálogos. Seus treinos existentes não serão alterados.</p>
+          <button type="button" class="primary" [disabled]="busy()" (click)="keepBothExerciseVersions()">Preservar as duas versões</button>
+        </div>
+      } @else {
+        <button type="button" class="secondary" [disabled]="busy() || !sync.online()" (click)="reviewExerciseConflict()">Revisar exercício pendente</button>
+      }
+    }
+    @if (sync.catalogConflict()) {
+      @if (sync.catalogConflictReview(); as review) {
+        <div class="conflict-review">
+          <h3>Revisar catálogo</h3>
+          <p>Seu aparelho: <strong>{{ review.local.name }}</strong> · {{ review.local.exerciseIds.length }} exercícios</p>
+          @if (review.remote; as remote) {
+            <p>Na conta: <strong>{{ remote.name }}</strong> · {{ remote.exerciseIds.length }} exercícios</p>
+          } @else {
+            <p>Este catálogo não está disponível na conta.</p>
+          }
+          <p>Vamos manter o catálogo da conta e criar uma cópia independente deste aparelho, incluindo os exercícios antigos encontrados aqui.</p>
+          <button type="button" class="primary" [disabled]="busy()" (click)="keepBothCatalogVersions()">Preservar os dois catálogos</button>
+        </div>
+      } @else {
+        <button type="button" class="secondary" [disabled]="busy() || !sync.online()" (click)="reviewCatalogConflict()">Revisar catálogo pendente</button>
+      }
     }
     @if (actionMessage()) {
       <p class="action-message">{{ actionMessage() }}</p>
