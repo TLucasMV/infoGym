@@ -5,6 +5,8 @@ import { Subject } from 'rxjs';
 import { App } from './app';
 import { signal } from '@angular/core';
 import { InstallGuideService } from './core/install-guide.service';
+import { WorkoutStore } from './core/workout-store.service';
+import { SyncService } from './core/sync.service';
 
 describe('App', () => {
   let versionUpdates: Subject<VersionEvent>;
@@ -36,6 +38,33 @@ describe('App', () => {
     expect(compiled.querySelector('.brand')?.textContent).toContain('BORA FRANGO!');
     expect(compiled.querySelectorAll('.bottom-nav a').length).toBe(6);
     expect(compiled.querySelector('.bottom-nav a[href="/social"]')?.textContent).toContain('Social');
+  });
+
+  it('shows startup, offline and synchronization status without showing premature content', async () => {
+    const store = TestBed.inject(WorkoutStore);
+    const sync = TestBed.inject(SyncService);
+    let finish!: () => void;
+    spyOn(store, 'initialize').and.callFake(() => new Promise<void>(resolve => { finish = resolve; }));
+    spyOn(sync, 'initialize').and.resolveTo();
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Preparando seus treinos e catálogos');
+    expect(fixture.nativeElement.querySelector('router-outlet')).toBeNull();
+    sync.online.set(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Você está offline');
+    store.ready.set(true);
+    sync.online.set(true);
+    sync.initializing.set(false);
+    sync.state.set('syncing');
+    sync.configured = true;
+    sync.userName.set('Teste');
+    finish();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.connection-notice')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.sync-badge').textContent).toContain('Sincronizando');
+    expect(fixture.nativeElement.querySelector('router-outlet')).not.toBeNull();
   });
 
   it('offers an update only when a new version is ready', () => {

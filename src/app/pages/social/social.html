@@ -5,8 +5,18 @@
     <p>Encontre sua turma e acompanhe os treinos de quem você segue.</p>
   </header>
 
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-  @if (loading()) { <p role="status">Carregando...</p> }
+  @if (error()) {
+    <div role="alert"><p class="error">{{ error() }}</p><button class="secondary" type="button" [disabled]="loading() || !sync.online()" (click)="load()">Tentar novamente</button></div>
+  }
+  @if (sync.initializing()) {
+    <app-loading-indicator message="Verificando sua conta..." />
+  } @else if (!sync.online()) {
+    <section class="panel empty"><h2>Social indisponível offline</h2><p>Conecte-se à internet para encontrar pessoas e catálogos.</p></section>
+  } @else if (sync.state() === 'error' && !sync.userName()) {
+    <section class="panel empty"><h2>Não foi possível conectar à conta</h2><p>Verifique sua conexão e tente novamente nas configurações.</p><a class="secondary" routerLink="/settings">Abrir configurações</a></section>
+  } @else {
+  @if (loading() && (profileId || !ownProfile())) { <app-loading-indicator message="Buscando pessoas e atividades..." /> }
+  @if (busy()) { <app-loading-indicator message="Salvando sua alteração..." /> }
 
   @if (profileId) {
     @if (profile(); as person) {
@@ -31,7 +41,7 @@
       <p>Entre para encontrar pessoas, acompanhar treinos e escolher a privacidade do seu perfil.</p>
       <a class="primary" routerLink="/login">Entrar com Google</a>
     </section>
-  } @else {
+  } @else if (!error() || ownProfile()) {
     @if (ownProfile(); as own) {
       <section class="panel privacy">
         <div>
@@ -68,8 +78,9 @@
       <h2>Encontre pessoas</h2>
       <form class="search" (ngSubmit)="load()">
         <input aria-label="Buscar pessoas" placeholder="Nome" [ngModel]="query()" (ngModelChange)="query.set($event)" name="query" />
-        <button class="secondary" type="submit">Buscar</button>
+        <button class="secondary" type="submit" [disabled]="loading()">{{ loading() ? 'Buscando...' : 'Buscar' }}</button>
       </form>
+      @if (loading()) { <app-loading-indicator message="Buscando pessoas e atividades..." /> }
       @for (person of people(); track person.id) {
         <div class="person-row">
           <a [routerLink]="['/social', person.id]"><strong>{{ person.name }}</strong><small>{{ person.isPrivate ? 'Privado' : 'Público' }}</small></a>
@@ -78,7 +89,7 @@
           </button>
         </div>
       } @empty {
-        @if (!loading()) { <p>Nenhuma pessoa encontrada.</p> }
+        @if (!loading() && !error()) { <p>Nenhuma pessoa encontrada.</p> }
       }
     </section>
 
@@ -93,7 +104,7 @@
           <a class="secondary" [routerLink]="['/shared', catalog.id]">Ver</a>
         </div>
       } @empty {
-        @if (!loading()) { <p>Ainda não há catálogos publicados.</p> }
+        @if (!loading() && !error()) { <p>Ainda não há catálogos publicados.</p> }
       }
     </section>
 
@@ -121,8 +132,9 @@
           }
         </article>
       } @empty {
-        @if (!loading()) { <div class="panel empty"><p>Acompanhe pessoas para ver os treinos por aqui.</p></div> }
+        @if (!loading() && !error()) { <div class="panel empty"><p>Acompanhe pessoas para ver os treinos por aqui.</p></div> }
       }
     </section>
+  }
   }
 </section>

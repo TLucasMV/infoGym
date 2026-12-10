@@ -5,10 +5,11 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Exercise, MuscleGroup, muscleGroups } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { equipmentCategoryLabel, muscleLabel } from '../../core/labels';
+import { LoadingIndicator } from '../../shared/loading-indicator';
 
 @Component({
   selector: 'app-library',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LoadingIndicator],
   templateUrl: './library.html',
   styleUrl: './library.scss'
 })
@@ -38,6 +39,7 @@ export class LibraryPage {
   readonly selectedTrainingGroup = signal('');
   readonly selectedTargets = signal<Set<string>>(new Set());
   readonly error = signal('');
+  readonly busyMessage = signal('');
   readonly editingExercise = signal<Exercise | null>(null);
   readonly managingGroups = signal(false);
   readonly editingGroupId = signal<string | null>(null);
@@ -103,6 +105,7 @@ export class LibraryPage {
   }
 
   async saveGroup(): Promise<void> {
+    if (this.busyMessage()) return;
     const regions = this.groupRegions()
       .split(',')
       .map((region) => region.trim())
@@ -112,25 +115,34 @@ export class LibraryPage {
       return;
     }
 
-    if (this.editingGroupId()) {
-      const existing = this.store.trainingGroup(this.editingGroupId()!);
-      if (existing) {
-        await this.store.saveTrainingGroup({
-          ...existing,
-          name: this.groupName().trim(),
-          regions
-        });
+    this.busyMessage.set('Salvando grupo...');
+    try {
+      if (this.editingGroupId()) {
+        const existing = this.store.trainingGroup(this.editingGroupId()!);
+        if (existing) {
+          await this.store.saveTrainingGroup({
+            ...existing,
+            name: this.groupName().trim(),
+            regions
+          });
+        }
+      } else {
+        await this.store.addTrainingGroup(this.groupName(), regions);
       }
-    } else {
-      await this.store.addTrainingGroup(this.groupName(), regions);
+      this.editingGroupId.set(null);
+      this.groupName.set('');
+      this.groupRegions.set('');
+      this.error.set('');
+    } catch (error) {
+      console.error('Não foi possível salvar o grupo.', error);
+      this.error.set('Não foi possível salvar o grupo. Tente novamente.');
+    } finally {
+      this.busyMessage.set('');
     }
-    this.editingGroupId.set(null);
-    this.groupName.set('');
-    this.groupRegions.set('');
-    this.error.set('');
   }
 
   async saveExercise(): Promise<void> {
+    if (this.busyMessage()) return;
     this.error.set('');
     if (
       !this.name().trim() ||
@@ -140,6 +152,7 @@ export class LibraryPage {
       this.error.set('Adicione nome, grupo principal e pelo menos um músculo.');
       return;
     }
+    this.busyMessage.set('Salvando exercício...');
     try {
       const existing = this.editingExercise();
       if (existing) {
@@ -172,6 +185,8 @@ export class LibraryPage {
       console.error('Não foi possível salvar o exercício.', error);
       this.error.set('Não foi possível salvar o exercício. Tente novamente.');
       return;
+    } finally {
+      this.busyMessage.set('');
     }
     this.name.set('');
     this.equipment.set('');
@@ -226,6 +241,7 @@ export class LibraryPage {
       this.error.set('Escolha uma imagem JPEG, PNG ou WebP de até 1 MB.');
       return;
     }
+    this.busyMessage.set('Preparando imagem...');
     try {
       const image = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -239,6 +255,8 @@ export class LibraryPage {
     } catch (error) {
       console.error('Não foi possível ler a imagem.', error);
       this.error.set('Não foi possível ler a imagem. Tente novamente.');
+    } finally {
+      this.busyMessage.set('');
     }
   }
 }

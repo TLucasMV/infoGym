@@ -6,10 +6,11 @@ import { Exercise, isExerciseRecorded, Workout, WorkoutExercise } from '../../co
 import { equipmentCategoryLabel } from '../../core/labels';
 import { previousCatalogExerciseId } from '../../core/exercise-catalog';
 import { WorkoutStore } from '../../core/workout-store.service';
+import { LoadingIndicator } from '../../shared/loading-indicator';
 
 @Component({
   selector: 'app-workout',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LoadingIndicator],
   templateUrl: './workout.html',
   styleUrl: './workout.scss'
 })
@@ -38,6 +39,9 @@ export class WorkoutPage implements OnDestroy {
   readonly showMoreGroups = signal(false);
   readonly busy = signal(false);
   readonly imageUrls = signal<string[]>([]);
+  readonly loadingImages = signal(false);
+  readonly imageError = signal('');
+  private imageLoadVersion = 0;
   readonly creatingExercise = signal(false);
   readonly newExerciseName = signal('');
   readonly newExerciseRegion = signal('');
@@ -129,6 +133,7 @@ export class WorkoutPage implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.imageLoadVersion++;
     this.clearImageUrls();
   }
 
@@ -444,9 +449,21 @@ export class WorkoutPage implements OnDestroy {
   }
 
   private async loadImages(workoutId: string): Promise<void> {
+    const version = ++this.imageLoadVersion;
     this.clearImageUrls();
-    const images = await this.store.imagesForWorkout(workoutId);
-    this.imageUrls.set(images.map((image) => URL.createObjectURL(image.blob)));
+    this.loadingImages.set(true);
+    this.imageError.set('');
+    try {
+      const images = await this.store.imagesForWorkout(workoutId);
+      if (version === this.imageLoadVersion) {
+        this.imageUrls.set(images.map((image) => URL.createObjectURL(image.blob)));
+      }
+    } catch (error) {
+      console.error('Não foi possível carregar as fotos.', error);
+      if (version === this.imageLoadVersion) this.imageError.set('Não foi possível carregar as fotos deste treino.');
+    } finally {
+      if (version === this.imageLoadVersion) this.loadingImages.set(false);
+    }
   }
 
   private clearImageUrls(): void {

@@ -12,6 +12,10 @@
       <p>
         @if (sync.userName()) {
           Os treinos e fotos estão vinculados a esta conta do Google.
+        } @else if (sync.initializing()) {
+          Verificando a conexão com sua conta.
+        } @else if (sync.state() === 'error') {
+          Não foi possível verificar sua conta. Tente conectar novamente abaixo.
         } @else if (!sync.configured) {
           Seus dados estão seguros neste aparelho. A sincronização será ativada em uma próxima etapa.
         } @else {
@@ -24,7 +28,7 @@
         {{ busy() ? 'Conectando...' : 'Continuar com Google' }}
       </button>
     } @else if (sync.userName()) {
-      <button class="secondary" (click)="sync.signOut()">Sair da conta</button>
+      <button class="secondary" [disabled]="busy() || !sync.online()" (click)="signOut()">{{ busy() ? 'Processando...' : 'Sair da conta' }}</button>
     }
   </section>
 
@@ -44,6 +48,9 @@
       <span>Estado atual</span>
       <strong>{{ syncStateLabel() }}</strong>
     </div>
+    @if (sync.state() === 'syncing' || busy()) {
+      <app-loading-indicator [message]="sync.state() === 'syncing' ? 'Sincronizando seus dados...' : 'Processando sua solicitação...'" />
+    }
     @if (sync.error()) {
       <p class="sync-error" role="alert">{{ sync.error() }}</p>
     }
@@ -90,10 +97,10 @@
     }
     <button
       class="secondary"
-      [disabled]="busy() || !sync.userName() || !sync.online()"
+      [disabled]="busy() || !sync.online() || (!sync.userName() && sync.state() !== 'error')"
       (click)="syncNow()"
     >
-      {{ busy() ? 'Sincronizando...' : 'Sincronizar agora' }}
+      {{ busy() ? 'Processando...' : !sync.userName() && sync.state() === 'error' ? 'Tentar conexão novamente' : 'Sincronizar agora' }}
     </button>
   </section>
 

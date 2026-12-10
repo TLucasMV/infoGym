@@ -9,6 +9,12 @@
         <i></i>
         @if (!sync.online()) {
           Offline
+        } @else if (sync.initializing()) {
+          Conectando
+        } @else if (sync.state() === 'syncing') {
+          Sincronizando
+        } @else if (sync.state() === 'error') {
+          Erro de sync
         } @else if (!sync.configured) {
           Local
         } @else if (!sync.userName()) {
@@ -29,6 +35,13 @@
     </div>
   </header>
 
+  @if (!sync.online()) {
+    <aside class="connection-notice" role="status">
+      <strong>Você está offline</strong>
+      <span>Seus dados neste aparelho continuam disponíveis. A sincronização volta quando a conexão retornar.</span>
+    </aside>
+  }
+
   @if (!installGuide.installedMode() && !installGuide.dismissed()) {
     <aside class="install-notice" aria-label="Instalar Bora Frango">
       <button type="button" class="icon-button" aria-label="Dispensar aviso de instalação" (click)="installGuide.dismiss()">×</button>
@@ -44,7 +57,23 @@
   }
 
   <main>
-    <router-outlet />
+    @if (navigationError()) {
+      <div class="startup-error" role="alert">
+        <strong>{{ navigationError() }}</strong>
+        <button class="secondary" type="button" (click)="retryNavigation()">Tentar novamente</button>
+      </div>
+    }
+    @if (startupError()) {
+      <div class="startup-error" role="alert">
+        <strong>{{ startupError() }}</strong>
+        <button class="secondary" type="button" (click)="initialize()">Tentar novamente</button>
+      </div>
+    } @else if (!store.ready()) {
+      <app-loading-indicator message="Preparando seus treinos e catálogos..." />
+    } @else {
+      @if (navigating()) { <app-loading-indicator message="Abrindo página..." /> }
+      <router-outlet />
+    }
   </main>
 
   @if (updateReady()) {

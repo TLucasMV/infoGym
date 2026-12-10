@@ -7,10 +7,11 @@ import { catalogTemplate, ImportedExercise, readCatalogWorkbook } from '../../co
 import { CatalogShareService } from '../../core/catalog-share.service';
 import { SyncService } from '../../core/sync.service';
 import { equipmentCategoryLabel } from '../../core/labels';
+import { LoadingIndicator } from '../../shared/loading-indicator';
 
 @Component({
   selector: 'app-catalogs',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, LoadingIndicator],
   templateUrl: './catalogs.html',
   styleUrl: './catalogs.scss'
 })
@@ -24,6 +25,7 @@ export class CatalogsPage {
   readonly gyms = signal('');
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly busyMessage = signal('Salvando catálogo...');
   readonly duplicate = signal<ExerciseCatalog | null>(null);
   readonly imported = signal<{ exercise: ImportedExercise; selected: boolean }[]>([]);
   readonly unpublishing = signal<string | null>(null);
@@ -97,6 +99,7 @@ export class CatalogsPage {
 
   async saveMerge(): Promise<void> {
     if (this.busy()) return;
+    this.busyMessage.set('Unindo os catálogos...');
     this.busy.set(true);
     this.error.set('');
     try {
@@ -120,6 +123,7 @@ export class CatalogsPage {
       this.error.set('Informe o nome do catálogo.');
       return;
     }
+    this.busyMessage.set('Salvando catálogo...');
     this.busy.set(true);
     this.error.set('');
     const gymNames = this.gyms().split(';').map(name => name.trim()).filter(Boolean);
@@ -147,6 +151,9 @@ export class CatalogsPage {
   }
 
   async downloadTemplate(): Promise<void> {
+      if (this.busy()) return;
+      this.busyMessage.set('Preparando modelo de planilha...');
+      this.busy.set(true);
       try {
         const url = URL.createObjectURL(await catalogTemplate());
         const link = document.createElement('a');
@@ -157,6 +164,8 @@ export class CatalogsPage {
       } catch (error) {
         console.error('Não foi possível gerar o modelo.', error);
         this.error.set('Não foi possível gerar o modelo. Tente novamente.');
+      } finally {
+        this.busy.set(false);
       }
     }
 
@@ -164,6 +173,7 @@ export class CatalogsPage {
       const input = event.target as HTMLInputElement;
       const file = input.files?.[0];
       if (!file || this.busy()) return;
+      this.busyMessage.set('Lendo e verificando a planilha...');
       this.busy.set(true);
       this.error.set('');
       try {
@@ -188,6 +198,7 @@ export class CatalogsPage {
     const index = items.findIndex(item => item.id === catalog.id);
     const other = items[index + offset];
     if (!other || this.busy()) return;
+    this.busyMessage.set('Organizando catálogos...');
     this.busy.set(true);
     this.error.set('');
     try {
@@ -211,6 +222,7 @@ export class CatalogsPage {
       this.error.set('Entre na sua conta e conecte-se à internet para publicar.');
       return;
     }
+    this.busyMessage.set('Publicando catálogo...');
     this.busy.set(true);
     this.error.set('');
     try {
@@ -225,6 +237,7 @@ export class CatalogsPage {
 
   async unpublish(catalog: ExerciseCatalog): Promise<void> {
     if (this.busy()) return;
+    this.busyMessage.set('Despublicando catálogo...');
     this.busy.set(true);
     this.error.set('');
     try {

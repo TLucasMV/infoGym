@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SyncService } from '../../core/sync.service';
 import { CatalogShareService, SharedCatalogSummary } from '../../core/catalog-share.service';
+import { LoadingIndicator } from '../../shared/loading-indicator';
 
 interface Profile {
   id: number;
@@ -27,7 +28,7 @@ interface FeedPost {
 
 @Component({
   selector: 'app-social',
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, RouterLink, LoadingIndicator],
   templateUrl: './social.html',
   styleUrl: './social.scss'
 })
@@ -51,7 +52,15 @@ export class SocialPage {
     effect(() => {
       this.sync.userName();
       this.sync.userId();
-      untracked(() => { void this.load(); });
+      const initializing = this.sync.initializing();
+      const online = this.sync.online();
+      untracked(() => {
+        if (!initializing && online) void this.load();
+        else {
+          this.loadVersion++;
+          this.loading.set(false);
+        }
+      });
     });
   }
 

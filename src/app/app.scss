@@ -137,6 +137,23 @@
   }
 }
 
+.connection-notice, .startup-error {
+  display: grid;
+  gap: 0.25rem;
+  width: min(100% - 2rem, 760px);
+  margin: 0.75rem auto 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid #9a5c35;
+  border-radius: 0.75rem;
+  background: #2b1d17;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  span { color: #d3c4bd; }
+  button { justify-self: start; padding: 0 0.8rem; }
+}
+
+.startup-error { width: 100%; margin: 0; }
+
 main {
   width: min(100% - 2rem, 760px);
   margin: 0 auto;

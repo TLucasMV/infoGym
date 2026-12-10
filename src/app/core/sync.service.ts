@@ -83,6 +83,7 @@ const storeByKind: Record<SyncQueueItem['type'], StoreName> = {
 @Injectable({ providedIn: 'root' })
 export class SyncService {
   readonly online = signal(navigator.onLine);
+  readonly initializing = signal(true);
   readonly state = signal<SyncState>('local');
   readonly userName = signal<string | null>(null);
   readonly userId = signal<number | null>(null);
@@ -99,21 +100,37 @@ export class SyncService {
   private readonly shares = inject(CatalogShareService);
   private syncing = false;
   private resolving = false;
+  private listenersRegistered = false;
+  private authInitializing = false;
+  private reconnectDuringInitialization = false;
 
   async initialize(): Promise<void> {
-    window.addEventListener('online', () => {
-      this.online.set(true);
-      void this.syncNow();
-    });
-    window.addEventListener('offline', () => {
-      this.online.set(false);
-      if (this.configured) {
-        this.state.set('offline');
-      }
-    });
+    if (this.authInitializing) return;
+    this.authInitializing = true;
+    if (!this.listenersRegistered) {
+      this.listenersRegistered = true;
+      window.addEventListener('online', () => {
+        this.online.set(true);
+        if (this.authInitializing) this.reconnectDuringInitialization = true;
+        else if (this.configured) void this.syncNow();
+        else void this.initialize();
+      });
+      window.addEventListener('offline', () => {
+        this.online.set(false);
+        if (this.configured) {
+          this.state.set('offline');
+        }
+      });
+    }
 
-    await this.refreshQueueCount();
+    this.initializing.set(true);
+    this.error.set(null);
     try {
+      await this.refreshQueueCount();
+      if (!this.online()) {
+        this.state.set('offline');
+        return;
+      }
       const response = await fetch('/auth/config', { cache: 'no-store' });
       if (!response.ok) {
         throw new Error(`Não foi possível verificar a configuração da conta (${response.status}).`);
@@ -147,6 +164,16 @@ export class SyncService {
       this.configured = false;
       this.state.set('error');
       this.error.set(this.messageOf(error));
+    } finally {
+      this.authInitializing = false;
+      this.initializing.set(false);
+      if (this.reconnectDuringInitialization) {
+        this.reconnectDuringInitialization = false;
+        if (this.online()) {
+          if (this.configured) void this.syncNow();
+          else void this.initialize();
+        }
+      }
     }
   }
 

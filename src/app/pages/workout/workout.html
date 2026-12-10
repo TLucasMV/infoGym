@@ -381,6 +381,8 @@
           <input type="file" accept="image/*" capture="environment" (change)="attachPhoto($event)" />
         </label>
       </div>
+      @if (loadingImages()) { <app-loading-indicator message="Carregando fotos..." /> }
+      @if (imageError()) { <p role="alert">{{ imageError() }}</p> }
       @if (imageUrls().length) {
         <div class="photo-grid">
           @for (url of imageUrls(); track url) {
@@ -391,7 +393,7 @@
     </section>
 
     <button class="finish-button primary" [disabled]="busy()" (click)="finishWorkout(finishDialog)">
-      Finalizar treino
+      {{ busy() ? 'Salvando...' : 'Finalizar treino' }}
     </button>
 
     <dialog #finishDialog class="confirm-dialog" aria-labelledby="finish-title">

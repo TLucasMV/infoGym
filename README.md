@@ -31,6 +31,7 @@ when the phone reconnects.
 - Mark exercised muscles green for the current day
 - Install as a PWA for app-like phone use
 - Browser users can dismiss the installation prompt and find Android, iOS and desktop instructions in settings
+- See offline, synchronization and loading status while opening pages, searching and processing data
 - Get a prompt when an updated PWA version is ready; save unfinished edits before reloading
 
 The fully configurable training routine organizer and automatic daily combinations are

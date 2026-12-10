@@ -17,6 +17,8 @@
     </div>
     }
   </header>
+  @if (busyMessage()) { <app-loading-indicator [message]="busyMessage()" /> }
+  @if (error() && !adding()) { <p class="form-error" role="alert">{{ error() }}</p> }
   @if (catalog()?.followedShareId) {
     <p>Você acompanha este catálogo. Faça uma cópia para editá-lo.</p>
   }
@@ -57,7 +59,7 @@
           </label>
           <div class="form-actions">
             <button class="secondary" (click)="editingGroupId.set(null)">Cancelar</button>
-            <button class="primary" (click)="saveGroup()">Salvar grupo</button>
+            <button class="primary" [disabled]="!!busyMessage()" (click)="saveGroup()">Salvar grupo</button>
           </div>
         </div>
       }
@@ -157,7 +159,7 @@
       }
       <div class="form-actions">
         <button class="secondary" (click)="adding.set(false)">Cancelar</button>
-        <button class="primary" (click)="saveExercise()">Salvar exercício</button>
+        <button class="primary" [disabled]="!!busyMessage()" (click)="saveExercise()">Salvar exercício</button>
       </div>
     </section>
   }

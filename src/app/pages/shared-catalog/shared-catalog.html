@@ -4,18 +4,33 @@
     <h1>Treinar junto é melhor</h1>
     <p>Receba os exercícios de quem inspira seu treino.</p>
   </header>
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-  @if (!sync.userName()) {
+  @if (error()) {
+    <div role="alert"><p class="error">{{ error() }}</p>
+      @if (sync.online() && sync.userName() && !share()) {
+        <button type="button" class="secondary" [disabled]="loading()" (click)="load()">Tentar novamente</button>
+      }
+    </div>
+  }
+  @if (sync.initializing()) {
+    <app-loading-indicator message="Verificando sua conta..." />
+  } @else if (!sync.online()) {
+    <section class="panel"><h2>Catálogo indisponível offline</h2><p>Conecte-se à internet para abrir este link.</p></section>
+  } @else if (sync.state() === 'error' && !sync.userName()) {
+    <section class="panel"><h2>Não foi possível conectar à conta</h2><p>Verifique sua conexão e tente novamente nas configurações.</p><a class="secondary" routerLink="/settings">Abrir configurações</a></section>
+  } @else if (!sync.userName()) {
     <section class="panel">
       <h2>Entre para ver o catálogo</h2>
       <p>Os exercícios compartilhados ficam disponíveis após entrar na sua conta.</p>
       <a class="primary" routerLink="/login" [queryParams]="{ returnUrl: '/shared/' + shareId }">Entrar com Google</a>
     </section>
+  } @else if (loading()) {
+    <app-loading-indicator message="Carregando catálogo compartilhado..." />
   } @else if (share(); as item) {
     <section class="panel details">
       <span class="eyebrow">{{ item.active ? 'PUBLICADO' : 'DESPUBLICADO' }}</span>
       <h2>{{ item.content.catalog.name }}</h2>
       <p>Por {{ item.ownerName }} · {{ item.content.exercises.length }} exercícios</p>
+      @if (busy()) { <app-loading-indicator message="Salvando catálogo na sua biblioteca..." /> }
       <div class="gyms">
         @for (gym of item.content.catalog.gymNames; track gym) { <span>{{ gym }}</span> }
       </div>

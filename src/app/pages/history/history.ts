@@ -4,10 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { Workout } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { muscleLabel } from '../../core/labels';
+import { LoadingIndicator } from '../../shared/loading-indicator';
 
 @Component({
   selector: 'app-history',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LoadingIndicator],
   templateUrl: './history.html',
   styleUrl: './history.scss'
 })
@@ -17,8 +18,11 @@ export class HistoryPage implements OnDestroy {
   readonly query = signal('');
   readonly openWorkoutId = signal<string | null>(null);
   readonly imageUrls = signal<string[]>([]);
+  readonly loadingImages = signal(false);
+  readonly imageError = signal('');
   readonly pendingDelete = signal<Workout | null>(null);
   readonly deleting = signal(false);
+  private imageLoadVersion = 0;
 
   readonly filteredWorkouts = computed(() => {
     const filter = this.gymFilter();
@@ -39,20 +43,32 @@ export class HistoryPage implements OnDestroy {
   });
 
   ngOnDestroy(): void {
+    this.imageLoadVersion++;
     this.clearImages();
   }
 
   async toggleWorkout(workout: Workout): Promise<void> {
-    if (this.openWorkoutId() === workout.id) {
+    const version = ++this.imageLoadVersion;
+    if (version === this.imageLoadVersion && this.openWorkoutId() === workout.id) {
       this.openWorkoutId.set(null);
       this.clearImages();
+      this.loadingImages.set(false);
       return;
     }
     this.openWorkoutId.set(workout.id);
     this.clearImages();
-    const images = await this.store.imagesForWorkout(workout.id);
-    if (this.openWorkoutId() === workout.id) {
-      this.imageUrls.set(images.map((image) => URL.createObjectURL(image.blob)));
+    this.imageError.set('');
+    this.loadingImages.set(true);
+    try {
+      const images = await this.store.imagesForWorkout(workout.id);
+      if (this.openWorkoutId() === workout.id) {
+        this.imageUrls.set(images.map((image) => URL.createObjectURL(image.blob)));
+      }
+    } catch (error) {
+      console.error('Não foi possível carregar as fotos.', error);
+      if (version === this.imageLoadVersion) this.imageError.set('Não foi possível carregar as fotos deste treino.');
+    } finally {
+      if (version === this.imageLoadVersion) this.loadingImages.set(false);
     }
   }
 

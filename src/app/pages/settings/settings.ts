@@ -4,10 +4,11 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { SyncService } from '../../core/sync.service';
 import { WorkoutStore } from '../../core/workout-store.service';
+import { LoadingIndicator } from '../../shared/loading-indicator';
 
 @Component({
   selector: 'app-settings',
-  imports: [CommonModule],
+  imports: [CommonModule, LoadingIndicator],
   templateUrl: './settings.html',
   styleUrl: './settings.scss'
 })
@@ -61,8 +62,29 @@ export class SettingsPage {
 
   async syncNow(): Promise<void> {
     this.busy.set(true);
-    await this.sync.syncNow();
-    this.busy.set(false);
+    this.actionMessage.set('');
+    try {
+      if (!this.sync.configured) await this.sync.initialize();
+      else await this.sync.syncNow();
+    } catch (error) {
+      console.error('Não foi possível sincronizar.', error);
+      this.actionMessage.set('Não foi possível sincronizar. Tente novamente.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async signOut(): Promise<void> {
+    this.busy.set(true);
+    this.actionMessage.set('');
+    try {
+      await this.sync.signOut();
+    } catch (error) {
+      console.error('Não foi possível sair da conta.', error);
+      this.actionMessage.set('Não foi possível sair da conta. Verifique sua conexão e tente novamente.');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async reviewExerciseConflict(): Promise<void> {

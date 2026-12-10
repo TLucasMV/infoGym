@@ -37,6 +37,24 @@ describe('SyncService concurrent edits', () => {
     await db.delete('syncQueue', 'catalog:sync-race-test-catalog');
   });
 
+  it('clears the connection error after account initialization is retried successfully', async () => {
+    sync.userName.set(null);
+    spyOn(sync, 'refreshQueueCount').and.resolveTo();
+    const fetch = spyOn(window, 'fetch').and.returnValues(
+      Promise.reject(new Error('Network unavailable')),
+      Promise.resolve(Response.json({ googleEnabled: true })),
+      Promise.resolve(new Response(null, { status: 401 }))
+    );
+
+    await sync.initialize();
+    expect(sync.state()).toBe('error');
+    expect(sync.error()).toContain('Network unavailable');
+    await sync.initialize();
+    expect(sync.state()).toBe('local');
+    expect(sync.error()).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it('uploads a second edit made while the first upload is in flight', async () => {
     const workout: Workout = {
       id, gymId: '', kind: 'strength', startedAt: '2025-01-01T00:00:00.000Z',

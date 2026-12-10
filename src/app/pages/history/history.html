@@ -117,6 +117,8 @@
                   <p>{{ workout.note }}</p>
                 </div>
               }
+              @if (loadingImages()) { <app-loading-indicator message="Carregando fotos..." /> }
+              @if (imageError()) { <p role="alert">{{ imageError() }}</p> }
               @if (imageUrls().length) {
                 <div class="photo-grid">
                   @for (url of imageUrls(); track url) {

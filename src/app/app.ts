@@ -1,15 +1,16 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { SyncService } from './core/sync.service';
 import { WorkoutStore } from './core/workout-store.service';
 import { InstallGuideService } from './core/install-guide.service';
+import { LoadingIndicator } from './shared/loading-indicator';
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, LoadingIndicator],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -18,7 +19,13 @@ export class App {
   readonly sync = inject(SyncService);
   readonly installGuide = inject(InstallGuideService);
   private readonly updates = inject(SwUpdate);
+  private readonly router = inject(Router);
   readonly updateReady = signal(false);
+  readonly navigating = signal(false);
+  readonly navigationError = signal('');
+  readonly startupError = signal('');
+  private navigationId = 0;
+  private failedUrl = '';
 
   constructor() {
     if (this.updates.isEnabled) {
@@ -28,6 +35,21 @@ export class App {
         }
       });
     }
+    this.router.events.pipe(takeUntilDestroyed()).subscribe(event => {
+      if (event instanceof NavigationStart) {
+        this.navigationId = event.id;
+        this.navigating.set(true);
+        this.navigationError.set('');
+      } else if ((event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError) &&
+          event.id === this.navigationId) {
+        this.navigating.set(false);
+        if (event instanceof NavigationError) {
+          console.error('Não foi possível abrir a página.', event.error);
+          this.failedUrl = event.url;
+          this.navigationError.set('Não foi possível abrir esta página. Verifique sua conexão e tente novamente.');
+        }
+      }
+    });
     void this.initialize();
     effect(() => {
       this.store.revision();
@@ -41,8 +63,18 @@ export class App {
     document.location.reload();
   }
 
-  private async initialize(): Promise<void> {
-    await this.store.initialize();
-    await this.sync.initialize();
+  retryNavigation(): void {
+    void this.router.navigateByUrl(this.failedUrl);
+  }
+
+  async initialize(): Promise<void> {
+    this.startupError.set('');
+    try {
+      await this.store.initialize();
+      await this.sync.initialize();
+    } catch (error) {
+      console.error('Não foi possível iniciar o aplicativo.', error);
+      this.startupError.set('Não foi possível carregar os dados deste aparelho. Tente novamente.');
+    }
   }
 }
