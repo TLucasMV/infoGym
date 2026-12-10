@@ -4,9 +4,105 @@ import { essencialCatalogId, WorkoutStore } from './workout-store.service';
 import { legacyExercises, legacyTrainingGroups } from './seed-data';
 import { essencialExercises, essencialGroups } from './frango-essencial';
 import { essencialBenchGif } from './frango-essencial-bench-gif';
+import { essencialOpenAnimations } from './frango-essencial-open-animations';
+import { essencialAnimations } from './frango-essencial-animations';
 import { getDatabase } from './database';
 
 describe('Starter exercise catalog', () => {
+  it('migrates only unchanged exercises to the bundled animations', async () => {
+    const db = await getDatabase();
+    const originals = essencialExercises.slice(0, 2);
+    const marker = 'frango-open-animation-test';
+    const savedExercises = await Promise.all(originals.map(item => db.get('exercises', item.id)));
+    const savedQueue = await Promise.all(originals.map(item => db.get('syncQueue', `exercise:${item.id}`)));
+    const savedCatalog = await db.get('catalogs', essencialCatalogId);
+    try {
+      await db.delete('metadata', marker);
+      for (const item of originals) await db.delete('syncQueue', `exercise:${item.id}`);
+      await db.put('exercises', originals[0]);
+      await db.put('exercises', { ...originals[1], name: 'Meu exercício' });
+      await db.put('catalogs', {
+        id: essencialCatalogId, name: 'Frango Essencial', gymNames: [],
+        exerciseIds: originals.map(item => item.id), order: 0, createdAt: '2025-01-01'
+      });
+      await new WorkoutStore().migrateEssentialAnimations(marker);
+      expect((await db.get('exercises', originals[0].id))?.imageDataUrl).toBe(essencialAnimations[originals[0].id]);
+      expect((await db.get('syncQueue', `exercise:${originals[0].id}`))?.previousExercise).toEqual(originals[0]);
+      expect((await db.get('exercises', originals[1].id))?.name).toBe('Meu exercício');
+      expect((await db.get('exercises', originals[1].id))?.imageDataUrl).toBeUndefined();
+      await db.delete('metadata', marker);
+      await db.delete('syncQueue', `exercise:${originals[0].id}`);
+      await db.put('exercises', { ...originals[0], imageDataUrl: 'data:image/png;base64,c2F2ZWQ=' });
+      await new WorkoutStore().migrateEssentialAnimations(marker);
+      expect((await db.get('exercises', originals[0].id))?.imageDataUrl).toBe('data:image/png;base64,c2F2ZWQ=');
+      expect(await db.get('syncQueue', `exercise:${originals[0].id}`)).toBeUndefined();
+    } finally {
+      await db.delete('metadata', marker);
+      if (savedCatalog) await db.put('catalogs', savedCatalog); else await db.delete('catalogs', essencialCatalogId);
+      for (const [index, item] of originals.entries()) {
+        if (savedExercises[index]) await db.put('exercises', savedExercises[index]!);
+        else await db.delete('exercises', item.id);
+        if (savedQueue[index]) await db.put('syncQueue', savedQueue[index]!);
+        else await db.delete('syncQueue', `exercise:${item.id}`);
+      }
+    }
+  });
+
+  it('upgrades previous bundled images while preserving removals, pending edits and history', async () => {
+    const db = await getDatabase();
+    const originals = essencialExercises.slice(0, 3);
+    const marker = 'frango-animation-upgrade-test';
+    const workoutId = 'frango-animation-upgrade-workout';
+    const savedExercises = await Promise.all(originals.map(item => db.get('exercises', item.id)));
+    const savedQueue = await Promise.all(originals.map(item => db.get('syncQueue', `exercise:${item.id}`)));
+    const savedCatalog = await db.get('catalogs', essencialCatalogId);
+    const previous = { ...originals[0], imageDataUrl: essencialOpenAnimations[originals[0].id] };
+    const removed = { ...originals[1], imageDataUrl: undefined };
+    try {
+      await db.delete('metadata', marker);
+      for (const item of originals) await db.delete('syncQueue', `exercise:${item.id}`);
+      await db.put('exercises', previous);
+      await db.put('exercises', removed);
+      await db.put('exercises', originals[2]);
+      await db.put('syncQueue', {
+        id: `exercise:${originals[2].id}`, type: 'exercise', entityId: originals[2].id,
+        createdAt: '2025-01-01', attempts: 0, changeId: 'pending-edit'
+      });
+      await db.put('catalogs', {
+        id: essencialCatalogId, name: 'Frango Essencial', gymNames: [],
+        exerciseIds: originals.map(item => item.id), order: 0, createdAt: '2025-01-01'
+      });
+      await db.put('workouts', {
+        id: workoutId, gymId: '', kind: 'strength', status: 'completed',
+        startedAt: '2025-01-01', updatedAt: '2025-01-01', note: '', imageIds: [],
+        exercises: [{ id: 'entry', exerciseId: previous.id, sets: [], note: '' }]
+      });
+      const store = new WorkoutStore();
+      await store.migrateEssentialAnimations(marker);
+      expect((await db.get('exercises', previous.id))?.imageDataUrl).toBe(essencialAnimations[previous.id]);
+      expect((await db.get('syncQueue', `exercise:${previous.id}`))?.previousExercise).toEqual(previous);
+      expect((await db.get('workouts', workoutId))?.exercises[0].exerciseSnapshot).toEqual(previous);
+      expect(await db.get('exercises', removed.id)).toEqual(removed);
+      expect(await db.get('exercises', originals[2].id)).toEqual(originals[2]);
+      expect((await db.get('syncQueue', `exercise:${originals[2].id}`))?.changeId).toBe('pending-edit');
+      await db.put('exercises', originals[0]);
+      await db.delete('syncQueue', `exercise:${previous.id}`);
+      await store.migrateEssentialAnimations(marker);
+      expect(await db.get('exercises', previous.id)).toEqual(originals[0]);
+    } finally {
+      await db.delete('metadata', marker);
+      await db.delete('workouts', workoutId);
+      await db.delete('syncQueue', `workout:${workoutId}`);
+      if (savedCatalog) await db.put('catalogs', savedCatalog); else await db.delete('catalogs', essencialCatalogId);
+      for (const [index, item] of originals.entries()) {
+        if (savedExercises[index]) await db.put('exercises', savedExercises[index]!);
+        else await db.delete('exercises', item.id);
+        if (savedQueue[index]) await db.put('syncQueue', savedQueue[index]!);
+        else await db.delete('syncQueue', `exercise:${item.id}`);
+      }
+    }
+  });
+
   it('adds the verified GIF only to an unchanged exercise and snapshots old workouts', async () => {
     const db = await getDatabase();
     const exercise = essencialExercises[4];
@@ -68,6 +164,19 @@ describe('Starter exercise catalog', () => {
       expect(catalog?.name).toBe('Frango Essencial');
       expect(catalog?.exerciseIds.length).toBe(49);
       expect(store.exercise(essencialExercises[4].id)?.imageDataUrl).toBe(essencialBenchGif);
+      for (const exercise of essencialExercises) {
+        expect(store.exercise(exercise.id)?.imageDataUrl).toBe(essencialAnimations[exercise.id]);
+      }
+      const images = Object.values(essencialAnimations);
+      expect(images.filter(image => image.startsWith('data:image/gif;base64,')).length).toBe(47);
+      expect(images.filter(image => image.startsWith('data:image/webp;base64,')).length).toBe(1);
+      expect(store.exercise('frango-essencial-exercise-47')?.imageDataUrl).toBeUndefined();
+      const publication = {
+        catalog,
+        groups: essencialGroups,
+        exercises: essencialExercises.map(exercise => store.exercise(exercise.id))
+      };
+      expect(new TextEncoder().encode(JSON.stringify(publication)).byteLength).toBeLessThan(8 * 1024 * 1024);
       expect(essencialExercises.every(exercise =>
         exercise.muscleGroups.length && exercise.trainingGroupIds?.every(id =>
           essencialGroups.some(group => group.id === id && exercise.targetRegions?.every(region => group.regions.includes(region)))

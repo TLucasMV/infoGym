@@ -75,7 +75,7 @@ export class WorkoutStore {
       return;
     }
 
-    const { essencialBenchGif } = await import('./frango-essencial-bench-gif');
+    const { essencialAnimations } = await import('./frango-essencial-animations');
     const db = await getDatabase();
     const transaction = db.transaction(['exercises', 'trainingGroups', 'catalogs', 'gyms', 'metadata'], 'readwrite');
     for (const exercise of seedExercises) {
@@ -109,9 +109,8 @@ export class WorkoutStore {
     if (!await transaction.objectStore('metadata').get('frango-essencial-seeded')) {
       for (const exercise of essencialExercises) {
         if (!await transaction.objectStore('exercises').get(exercise.id)) {
-          await transaction.objectStore('exercises').put(
-            exercise.id === 'frango-essencial-exercise-5' ? { ...exercise, imageDataUrl: essencialBenchGif } : exercise
-          );
+          const imageDataUrl = essencialAnimations[exercise.id];
+          await transaction.objectStore('exercises').put(imageDataUrl ? { ...exercise, imageDataUrl } : exercise);
         }
       }
       for (const group of essencialGroups) {
@@ -129,7 +128,7 @@ export class WorkoutStore {
       await transaction.objectStore('metadata').put({ key: 'frango-essencial-seeded', pending: false });
     }
     await transaction.done;
-    await this.migrateEssentialGif('frango-essencial-gif-v1');
+    await this.migrateEssentialAnimations('frango-essencial-animations-v2');
 
     await this.refresh();
     this.ready.set(true);
@@ -137,21 +136,45 @@ export class WorkoutStore {
 
   async migrateEssentialGif(marker: string): Promise<void> {
     const { essencialBenchGif } = await import('./frango-essencial-bench-gif');
+    await this.migrateEssentialImages(marker, { 'frango-essencial-exercise-5': essencialBenchGif });
+  }
+
+  async migrateEssentialAnimations(marker: string): Promise<void> {
+    const [{ essencialAnimations }, { essencialOpenAnimations }] = await Promise.all([
+      import('./frango-essencial-animations'), import('./frango-essencial-open-animations')
+    ]);
+    await this.migrateEssentialImages(marker, essencialAnimations, essencialOpenAnimations);
+  }
+
+  private async migrateEssentialImages(
+    marker: string, images: Record<string, string>, previousImages: Record<string, string> = {}
+  ): Promise<void> {
     const db = await getDatabase();
     const transaction = db.transaction(['exercises', 'catalogs', 'metadata', 'workouts', 'syncQueue'], 'readwrite');
     if (!await transaction.objectStore('metadata').get(marker)) {
-      const original = essencialExercises[4];
-      const current = await transaction.objectStore('exercises').get(original.id);
       const catalog = await transaction.objectStore('catalogs').get(essencialCatalogId);
-      const pending = await transaction.objectStore('syncQueue').get(`exercise:${original.id}`);
       const comparable = (exercise: Exercise) =>
         JSON.stringify(Object.entries(exercise).sort(([a], [b]) => a.localeCompare(b)));
-      if (current && !Object.prototype.hasOwnProperty.call(current, 'imageDataUrl') &&
-          catalog?.exerciseIds.includes(current.id) && !pending && comparable(current) === comparable(original)) {
+      const updates = new Map<string, Exercise>();
+      for (const original of essencialExercises) {
+        const image = images[original.id];
+        if (!image || !catalog?.exerciseIds.includes(original.id)) continue;
+        const current = await transaction.objectStore('exercises').get(original.id);
+        const pending = await transaction.objectStore('syncQueue').get(`exercise:${original.id}`);
+        if (!current || pending || current.imageDataUrl === image) continue;
+        const { imageDataUrl, ...details } = current;
+        const unchangedImage = !Object.prototype.hasOwnProperty.call(current, 'imageDataUrl') ||
+          (!!imageDataUrl && imageDataUrl === previousImages[current.id]);
+        if (unchangedImage && comparable(details) === comparable(original)) {
+          updates.set(current.id, current);
+        }
+      }
+      if (updates.size) {
         for (const workout of await transaction.objectStore('workouts').getAll()) {
           let changed = false;
           const exercises = workout.exercises.map(entry => {
-            if (entry.exerciseId !== current.id || entry.exerciseSnapshot) return entry;
+            const current = updates.get(entry.exerciseId);
+            if (!current || entry.exerciseSnapshot) return entry;
             changed = true;
             return { ...entry, exerciseSnapshot: structuredClone(current) };
           });
@@ -163,11 +186,13 @@ export class WorkoutStore {
             });
           }
         }
-        await transaction.objectStore('exercises').put({ ...current, imageDataUrl: essencialBenchGif });
-        await transaction.objectStore('syncQueue').put({
-          id: `exercise:${current.id}`, type: 'exercise', entityId: current.id,
-          createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(), previousExercise: current
-        });
+        for (const current of updates.values()) {
+          await transaction.objectStore('exercises').put({ ...current, imageDataUrl: images[current.id] });
+          await transaction.objectStore('syncQueue').put({
+            id: `exercise:${current.id}`, type: 'exercise', entityId: current.id,
+            createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(), previousExercise: current
+          });
+        }
       }
       await transaction.objectStore('metadata').put({ key: marker, pending: false });
     }

@@ -10,6 +10,7 @@ describe('ExerciseGifPicker', () => {
     const picker = fixture.componentInstance;
     expect(picker.query()).toBe('barbell bench press');
     expect(picker.suggested()).toBeTrue();
+    picker.provider.set('exercisedb');
     picker.query.set('bench press');
     await picker.search();
     expect(fetch).toHaveBeenCalledWith('/api/exercise-images/search', jasmine.objectContaining({
@@ -30,6 +31,7 @@ describe('ExerciseGifPicker', () => {
     const fixture = TestBed.createComponent(ExerciseGifPicker);
     fixture.detectChanges();
     const picker = fixture.componentInstance;
+    picker.provider.set('exercisedb');
     picker.query.set('bench press');
     let selected = '';
     picker.selected.subscribe(value => { selected = value; });
@@ -50,6 +52,7 @@ describe('ExerciseGifPicker', () => {
     const fixture = TestBed.createComponent(ExerciseGifPicker);
     fixture.detectChanges();
     const picker = fixture.componentInstance;
+    picker.provider.set('exercisedb');
     picker.query.set('dumbbell shrug');
     await picker.search();
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -68,6 +71,7 @@ describe('ExerciseGifPicker', () => {
     const fixture = TestBed.createComponent(ExerciseGifPicker);
     fixture.detectChanges();
     const picker = fixture.componentInstance;
+    picker.provider.set('exercisedb');
     picker.query.set('first');
     const stale = picker.search();
     picker.query.set('second');
@@ -77,5 +81,24 @@ describe('ExerciseGifPicker', () => {
     expect(picker.results()).toEqual([]);
     expect(picker.error()).toContain('Muitas buscas');
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('searches the free catalog locally and saves a selected animation offline', async () => {
+    const fetch = spyOn(window, 'fetch').and.resolveTo(new Response(
+      new Blob(['RIFFtestWEBP'], { type: 'image/webp' })
+    ));
+    const fixture = TestBed.createComponent(ExerciseGifPicker);
+    fixture.detectChanges();
+    const picker = fixture.componentInstance;
+    picker.query.set('barbell incline bench press');
+    let selected = '';
+    picker.selected.subscribe(value => { selected = value; });
+    await picker.search();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(picker.results()[0].name).toBe('Barbell Incline Bench Press');
+    await picker.select(picker.results()[0]);
+    expect(fetch.calls.mostRecent().args[0]).toContain('/animations/0047.webp');
+    expect(selected).toBe('data:image/webp;base64,UklGRnRlc3RXRUJQ');
+    fixture.destroy();
   });
 });

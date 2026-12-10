@@ -252,7 +252,7 @@ export class SyncService {
       }
 
       const remoteHasDefault = await this.downloadRemoteRecords();
-      await this.store.migrateEssentialGif(`frango-essencial-gif-v1-user-${this.userId()}`);
+      await this.store.migrateEssentialAnimations(`frango-essencial-animations-v2-user-${this.userId()}`);
       await this.store.snapshotLegacyWorkouts();
       await this.store.refresh();
       await this.store.migrateLegacyCatalog(legacyCatalog, remoteHasDefault);

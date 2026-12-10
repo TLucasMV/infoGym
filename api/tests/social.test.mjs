@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -227,6 +227,38 @@ test('social privacy and follows survive an existing-database upgrade', async ()
     adductorCatalog.exercises[0].name = 'Cadeira adutora';
     adductorCatalog.exercises[0].muscleGroups = ['adductors'];
     assert.equal((await request(server.origin, '/api/catalog-shares/', bob.cookie, 'POST', adductorCatalog)).status, 200);
+
+    const animationSource = await readFile(resolve('src\\app\\core\\frango-essencial-animations.ts'), 'utf8');
+    const benchSource = await readFile(resolve('src\\app\\core\\frango-essencial-bench-gif.ts'), 'utf8');
+    const bundled = JSON.parse(animationSource.match(/const bundledAnimations[^=]*= (\{[\s\S]*?\n\});/)[1]);
+    const images = {
+      ...bundled,
+      'frango-essencial-exercise-5': benchSource.match(/data:image\/gif;base64,[A-Za-z0-9+/=]+/)[0]
+    };
+    assert.equal(Object.keys(images).length, 48);
+    const exercises = Array.from({ length: 49 }, (_, index) => {
+      const id = `frango-essencial-exercise-${index + 1}`;
+      return {
+        id, name: `Exercício ${index + 1}`, muscleGroups: ['chest'], movement: 'push',
+        ...(images[id] ? { imageDataUrl: images[id] } : {})
+      };
+    });
+    const animatedCatalog = {
+      catalog: { id: 'essential-animations', name: 'Frango Essencial', gymNames: [],
+        exerciseIds: exercises.map(exercise => exercise.id) },
+      groups: [],
+      exercises
+    };
+    assert.ok(Buffer.byteLength(JSON.stringify(animatedCatalog)) < 8 * 1024 * 1024);
+    const animatedShare = await request(server.origin, '/api/catalog-shares/', bob.cookie, 'POST', animatedCatalog);
+    assert.equal(animatedShare.status, 200);
+    const animatedShareId = (await animatedShare.json()).id;
+    const downloaded = await (await request(server.origin, `/api/catalog-shares/${animatedShareId}`, carol.cookie)).json();
+    assert.deepEqual(downloaded.content.exercises.map(exercise => ({
+      id: exercise.id, imageDataUrl: exercise.imageDataUrl
+    })), exercises.map(exercise => ({
+      id: exercise.id, imageDataUrl: exercise.imageDataUrl ?? null
+    })));
 
     const catalogRevision = { 'X-InfoGym-Catalog-Revision': '2' };
     const catalogBase = {

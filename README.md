@@ -17,7 +17,7 @@ when the phone reconnects.
 - Review detailed set data from older workouts
 - Newly added workout exercises retain a snapshot of their details for history and recommendations
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
-- Search ExerciseDB GIFs when creating an exercise or reviewing an imported spreadsheet; choose one matching result
+- Search free exercise animations or ExerciseDB GIFs when creating or importing exercises
 - Use the editable Frango Essencial starter catalog with the exercises from the provided spreadsheet
 - Publish a catalog and share its link; followers receive read-only updates
 - Unpublishing removes the followed catalog and its associated workouts and history for followers
@@ -95,13 +95,14 @@ mode.
 - Spreadsheet imports accept up to 500 exercises and 5 MB compressed, with at most
   20 MB of expanded data and 10 MB per archive entry. The importer validates and
   rebuilds the archive before reading it.
-- GIF search suggests English terms from a built-in Brazilian Portuguese exercise dictionary.
-  Unrecognized names are left unchanged and the search can always be edited. The search
-  term is sent to AscendAPI's ExerciseDB, whose fuzzy matches are filtered and ranked locally
-  using known equipment and movement details. If no relevant results are found, one broader
-  search may be made; review
-  the up to four results carefully before choosing one. Search needs an internet
-  connection; a selected GIF (up to 1 MB) is saved with the exercise for offline use,
+- Animation search suggests English terms from a built-in Brazilian Portuguese exercise dictionary.
+  Unrecognized names are left unchanged and the search can always be edited. The default
+  free source, [Open Exercise Figures](https://github.com/AbanoubAmir/open-exercise-figures),
+  provides simplified CC0 animations. Its search index is bundled; previews are downloaded
+  from GitHub by exercise ID. ExerciseDB is an optional alternative and receives the search
+  term. Results are filtered and ranked locally using known equipment and movement details.
+  If no relevant results are found, one broader search may be made; review the up to four
+  results carefully before choosing one. A selected animation (up to 1 MB) is saved with the exercise for offline use,
   synchronization, and catalog sharing. Catalog publications are limited to 8 MB total.
   The server limits searches to 30 and GIF requests to 120 per minute per instance and
   respects upstream `Retry-After` (or waits one minute if absent) without automatic retries. These limits do not guarantee
@@ -110,9 +111,16 @@ mode.
   to non-commercial, non-SaaS use; persistent storage and sharing require separate
   permission. See the [API terms](https://oss.exercisedb.dev/docs) and
   [caching policy](https://docs.ascendapi.com/guides/caching).
-- Frango Essencial includes a bundled, visually checked barbell bench press GIF. Existing
-  unchanged exercises without images receive it once; modified exercises and pending edits
-  are left alone. Its addition uses exercise revision checks and preserves workout snapshots.
+- Frango Essencial bundles 47 visually reviewed ExerciseDB GIFs and one CC0 Open Exercise
+  Figures animation (bodyweight calf raises on a step), available offline without searches.
+  The machine hip thrust remains without an image: neither source offered a verified
+  equipment match. ExerciseDB downloads and offline distribution were separately authorized
+  for this personal-use project; this is not a general redistribution license.
+  Provider IDs are recorded in the generated animation module. The complete starter
+  publication stays below the 8 MB limit. Existing unchanged exercises receive images once;
+  recognized previous bundled animations can upgrade to GIFs. Custom images, explicit image
+  removals, modified exercises and pending edits are left alone. Updates use exercise revision
+  checks and preserve workout snapshots.
 - Exercise edits use revision checks. Conflicting edits and older pending changes without a
   known prior version stop synchronization rather than silently overwrite workout history.
   Settings offers to preserve the account version and save the device version as another
