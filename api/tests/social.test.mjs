@@ -192,12 +192,22 @@ test('social privacy and follows survive an existing-database upgrade', async ()
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}`, upgradedAlice.cookie, 'PUT', catalog)).status, 204);
     let subscriptions = await (await request(server.origin, '/api/catalog-shares/subscriptions', bob.cookie)).json();
     assert.equal(subscriptions[0].content.exercises[0].name, 'Novo supino');
+    const followedWorkout = { id: 'followed-workout', catalogId: `followed-${shareId}`, exercises: [] };
+    const unrelatedWorkout = { id: 'unrelated-workout', catalogId: 'other', exercises: [] };
+    assert.equal((await request(server.origin, '/api/sync/workout/followed-workout', bob.cookie, 'PUT', followedWorkout)).status, 204);
+    assert.equal((await request(server.origin, '/api/sync/workout/unrelated-workout', bob.cookie, 'PUT', unrelatedWorkout)).status, 204);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}`, upgradedAlice.cookie, 'DELETE')).status, 204);
+    const bobRecords = await (await request(server.origin, '/api/sync', bob.cookie)).json();
+    assert.equal(bobRecords.find(item => item.entityId === 'followed-workout').deleted, true);
+    assert.equal(bobRecords.find(item => item.entityId === 'unrelated-workout').deleted, false);
+    assert.equal((await request(server.origin, '/api/sync/workout/followed-workout', bob.cookie, 'PUT', followedWorkout)).status, 409);
+    assert.equal((await request(server.origin, '/api/sync/workout/offline-workout', bob.cookie, 'PUT',
+      { ...followedWorkout, id: 'offline-workout' })).status, 409);
     ownFeed = await (await request(server.origin, '/api/social/feed', upgradedAlice.cookie)).json();
     assert.ok(!ownFeed.some(post => post.catalogId === shareId));
     subscriptions = await (await request(server.origin, '/api/catalog-shares/subscriptions', bob.cookie)).json();
     assert.equal(subscriptions[0].active, false);
-    assert.equal(subscriptions[0].content.exercises[0].name, 'Novo supino');
+    assert.equal(subscriptions[0].content, null);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}`, carol.cookie)).status, 404);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}`, upgradedAlice.cookie, 'PUT', catalog)).status, 409);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}/follow`, bob.cookie, 'DELETE')).status, 204);

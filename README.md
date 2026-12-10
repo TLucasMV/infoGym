@@ -19,11 +19,9 @@ when the phone reconnects.
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
 - Search ExerciseDB GIFs when creating an exercise or reviewing an imported spreadsheet; choose one matching result
 - Use the editable Frango Essencial starter catalog with the exercises from the provided spreadsheet
-- Merge two catalogs into an independent editable copy, choosing exercises from each source
-- Publish a catalog and share its link; followers receive updates, while copies are independently editable
-- When a catalog is unpublished, followers keep its last version as an editable copy
+- Publish a catalog and share its link; followers receive read-only updates
+- Unpublishing removes the followed catalog and its associated workouts and history for followers
 - View a weekly workout streak using Monday–Sunday weeks in Brasília time
-- Find people, follow public profiles, and request access to private profiles
 - Add session and exercise observations
 - Capture or select photos while offline
 - Search workout history and filter it by gym
@@ -87,15 +85,12 @@ mode.
   returns.
 - The API stores SQLite records and image files in the persistent `/data` volume.
 - Authentication uses a secure HttpOnly cookie and every sync request is scoped to its user.
-- Social profiles are public by default; private profiles require approval for new followers.
-  Completed workouts appear in followers' feeds, including exercise names, sets and weights.
-  Workout notes, exercise notes and photos are not included in feed posts. Previously approved
-  followers remain approved if a profile is made private. The feed also shows each active
-  catalog's latest publication or update, and streak milestones every four consecutive
-  Monday–Sunday weeks in Brasília time.
+- The Social tab is hidden; existing social data is retained.
 - Catalog contents require sign-in. Followed catalogs are read-only and refresh during
-  synchronization; a copy is independent. Unpublishing preserves the latest published
-  version for existing followers. Publication updates are checked against synchronized
+  synchronization. Unpublishing permanently deletes followers' associated synced workouts;
+  devices remove their local copies and pending workout changes when they reconnect. The
+  owner's own workouts and unrelated workouts are unaffected. Previously saved workout photos
+  are retained separately. Publication updates are checked against synchronized
   catalog, exercise, and group records to avoid sending stale changes to followers.
 - Spreadsheet imports accept up to 500 exercises and 5 MB compressed, with at most
   20 MB of expanded data and 10 MB per archive entry. The importer validates and
@@ -115,6 +110,9 @@ mode.
   to non-commercial, non-SaaS use; persistent storage and sharing require separate
   permission. See the [API terms](https://oss.exercisedb.dev/docs) and
   [caching policy](https://docs.ascendapi.com/guides/caching).
+- Frango Essencial includes a bundled, visually checked barbell bench press GIF. Existing
+  unchanged exercises without images receive it once; modified exercises and pending edits
+  are left alone. Its addition uses exercise revision checks and preserves workout snapshots.
 - Exercise edits use revision checks. Conflicting edits and older pending changes without a
   known prior version stop synchronization rather than silently overwrite workout history.
   Settings offers to preserve the account version and save the device version as another

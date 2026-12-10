@@ -5,7 +5,6 @@
     <p>Organize seus exercícios por catálogo e coloque seus favoritos no topo.</p>
     <button class="primary" type="button" (click)="create()">+ Criar catálogo</button>
     <div class="import-actions">
-      <button class="secondary" type="button" (click)="startMerge()" [disabled]="busy() || store.catalogs().length < 2">Unir catálogos</button>
       <button class="secondary" type="button" (click)="downloadTemplate()" [disabled]="busy()">Baixar modelo Excel</button>
       <label class="secondary upload">
         Importar planilha
@@ -15,63 +14,6 @@
   </header>
 
   @if (busy()) { <app-loading-indicator [message]="busyMessage()" /> }
-
-  @if (merging()) {
-    <section class="panel editor" aria-labelledby="merge-title">
-      <h2 id="merge-title">Unir catálogos</h2>
-      <p>Escolha dois catálogos e desmarque os exercícios que não deseja incluir. Os catálogos originais não serão alterados.</p>
-      <div class="merge-catalogs" role="group" aria-label="Escolha dois catálogos">
-        @for (catalog of store.catalogs(); track catalog.id) {
-          <label>
-            <input type="checkbox" [checked]="mergeCatalogIds().includes(catalog.id)"
-              [disabled]="busy() || (!mergeCatalogIds().includes(catalog.id) && mergeCatalogIds().length === 2)"
-              (change)="toggleMergeCatalog(catalog.id, $any($event.target).checked)" />
-            <span><strong>{{ catalog.name }}</strong><small>{{ catalog.exerciseIds.length }} exercícios{{ catalog.followedShareId ? ' · acompanhado' : '' }}</small></span>
-          </label>
-        }
-      </div>
-      @if (mergeCatalogIds().length === 2) {
-        <label>Nome do novo catálogo
-          <input [ngModel]="name()" (ngModelChange)="name.set($event)" placeholder="Ex.: Meu treino" />
-        </label>
-        <label>Academias
-          <input [ngModel]="gyms()" (ngModelChange)="gyms.set($event)" placeholder="Ex.: Motion Fit; Smart Fit" />
-        </label>
-        <p>Separe as academias com ponto e vírgula. O novo catálogo será uma cópia editável e não receberá atualizações dos originais.</p>
-        @for (catalog of store.catalogs(); track catalog.id) {
-          @if (mergeCatalogIds().includes(catalog.id)) {
-            <h2>{{ catalog.name }}</h2>
-            <div class="import-rows" role="group" [attr.aria-label]="'Exercícios de ' + catalog.name">
-              @for (row of mergeRows(); track row.catalogId + ':' + row.exerciseId) {
-                @if (row.catalogId === catalog.id) {
-                  <label>
-                    <input type="checkbox" [checked]="row.selected" [disabled]="busy()"
-                      (change)="toggleMergeExercise(row.catalogId, row.exerciseId, $any($event.target).checked)" />
-                    @if (store.exercise(row.exerciseId); as exercise) {
-                      @if (exercise.imageDataUrl) { <img class="merge-image" [src]="exercise.imageDataUrl" alt="" /> }
-                      <span>
-                        <strong>{{ exercise.name }}</strong>
-                        <small>{{ exercise.targetRegions?.join(' · ') }}</small>
-                        @if (exercise.equipmentCategory || exercise.equipment) {
-                          <small>{{ equipmentLabel(exercise.equipmentCategory) }}{{ exercise.equipmentCategory && exercise.equipment ? ' · ' : '' }}{{ exercise.equipment }}</small>
-                        }
-                      </span>
-                    } @else {
-                      <span><strong>Exercício indisponível</strong></span>
-                    }
-                  </label>
-                }
-              }
-            </div>
-          }
-        }
-      }
-      <div class="actions">
-        <button class="secondary" type="button" (click)="merging.set(false)" [disabled]="busy()">Cancelar</button>
-        <button class="primary" type="button" (click)="saveMerge()" [disabled]="busy() || mergeCatalogIds().length !== 2">{{ busy() ? 'Salvando...' : 'Criar catálogo' }}</button>
-      </div>
-    </section>
-  }
 
   @if (creating()) {
     <section class="panel editor" aria-labelledby="catalog-form-title">
@@ -134,8 +76,8 @@
         <button class="secondary" type="button" [disabled]="last || busy()" (click)="move(catalog, 1)" aria-label="Mover catálogo para baixo">↓</button>
         @if (!catalog.followedShareId) {
           <button class="secondary" type="button" (click)="edit(catalog)">Editar</button>
+          <button class="secondary" type="button" (click)="copy(catalog)">Duplicar</button>
         }
-        <button class="secondary" type="button" (click)="copy(catalog)">Duplicar</button>
         @if (catalog.publishedShareId; as shareId) {
           <a class="secondary" [routerLink]="['/shared', shareId]">Link para compartilhar</a>
           <button class="secondary" type="button" (click)="unpublishing.set(catalog.id)">Despublicar</button>
@@ -145,7 +87,7 @@
       </div>
       @if (unpublishing() === catalog.id) {
         <div class="editor" role="group" aria-label="Confirmar despublicação">
-          <p>Quem acompanha ficará com a última versão como uma cópia editável.</p>
+          <p>O catálogo e todos os treinos e histórico associados serão excluídos permanentemente para quem o acompanha. Esta ação não pode ser desfeita.</p>
           <div class="actions">
             <button type="button" class="secondary" [disabled]="busy()" (click)="unpublishing.set(null)">Manter publicado</button>
             <button type="button" class="primary" [disabled]="busy()" (click)="unpublish(catalog)">Despublicar</button>

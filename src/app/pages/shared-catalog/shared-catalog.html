@@ -42,9 +42,6 @@
           <div><strong>Acompanhar</strong><p>Receba as atualizações do autor. O catálogo não pode ser editado.</p>
             <button type="button" class="primary" [disabled]="busy()" (click)="follow()">Acompanhar</button>
           </div>
-          <div><strong>Fazer uma cópia</strong><p>Edite sua própria versão, sem receber atualizações.</p>
-            <button type="button" class="secondary" [disabled]="busy()" (click)="copy()">Copiar catálogo</button>
-          </div>
         </div>
       }
       @if (savedCatalog(); as id) {

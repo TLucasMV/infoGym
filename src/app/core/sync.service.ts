@@ -222,6 +222,7 @@ export class SyncService {
     this.catalogConflictReview.set(null);
     try {
       const db = await getDatabase();
+      await this.shares.refreshSubscriptions();
       await this.store.snapshotLegacyWorkouts();
       const legacyCatalog = await this.store.legacyCatalogBeforeSync();
       if (legacyCatalog && await db.get('syncQueue', `catalog:${defaultCatalogId}`)) {
@@ -251,6 +252,7 @@ export class SyncService {
       }
 
       const remoteHasDefault = await this.downloadRemoteRecords();
+      await this.store.migrateEssentialGif(`frango-essencial-gif-v1-user-${this.userId()}`);
       await this.store.snapshotLegacyWorkouts();
       await this.store.refresh();
       await this.store.migrateLegacyCatalog(legacyCatalog, remoteHasDefault);
@@ -343,14 +345,16 @@ export class SyncService {
     if (!entity) {
       throw new Error('Um item pendente não foi encontrado no dispositivo.');
     }
-    await this.requireOk(
-      fetch(resource, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entity)
-      }),
-      'sincronizar'
-    );
+    const response = await fetch(resource, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entity)
+    });
+    if (item.type === 'workout' && response.status === 409) {
+      await this.shares.refreshSubscriptions();
+      if (!await db.get('workouts', item.entityId)) return undefined;
+    }
+    await this.requireOk(response, 'sincronizar');
     return undefined;
   }
 

@@ -71,21 +71,6 @@ export class SharedCatalogPage {
     }
   }
 
-  async copy(): Promise<void> {
-    const share = this.share();
-    if (!share || this.busy()) return;
-    this.busy.set(true);
-    this.error.set('');
-    try {
-      this.savedCatalog.set((await this.shares.copy(share)).id);
-    } catch (error) {
-      console.error('Não foi possível copiar o catálogo.', error);
-      this.error.set(error instanceof Error ? error.message : 'Não foi possível copiar o catálogo.');
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
   async copyLink(): Promise<void> {
     try {
       await navigator.clipboard.writeText(this.shareLink);

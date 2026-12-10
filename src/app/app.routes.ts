@@ -35,16 +35,8 @@ export const routes: Routes = [
       import('./pages/library/library').then((module) => module.LibraryPage),
     title: 'Exercícios · Bora Frango!'
   },
-  {
-    path: 'social',
-    loadComponent: () => import('./pages/social/social').then((module) => module.SocialPage),
-    title: 'Social · Bora Frango!'
-  },
-  {
-    path: 'social/:profileId',
-    loadComponent: () => import('./pages/social/social').then((module) => module.SocialPage),
-    title: 'Perfil · Bora Frango!'
-  },
+  { path: 'social', redirectTo: 'library', pathMatch: 'full' },
+  { path: 'social/:profileId', redirectTo: 'library', pathMatch: 'full' },
   {
     path: 'shared/:shareId',
     loadComponent: () => import('./pages/shared-catalog/shared-catalog').then((module) => module.SharedCatalogPage),

@@ -20,7 +20,7 @@
   @if (busyMessage()) { <app-loading-indicator [message]="busyMessage()" /> }
   @if (error() && !adding()) { <p class="form-error" role="alert">{{ error() }}</p> }
   @if (catalog()?.followedShareId) {
-    <p>Você acompanha este catálogo. Faça uma cópia para editá-lo.</p>
+    <p>Você acompanha este catálogo. Somente o autor pode editá-lo.</p>
   }
 
   @if (managingGroups()) {

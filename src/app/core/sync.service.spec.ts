@@ -89,6 +89,31 @@ describe('SyncService concurrent edits', () => {
     expect(await (await getDatabase()).get('syncQueue', `workout:${id}`)).toBeUndefined();
   });
 
+  it('removes a pending workout if its catalog is unpublished during upload', async () => {
+    const db = await getDatabase();
+    const shares = TestBed.inject(CatalogShareService);
+    let refreshes = 0;
+    spyOn(shares, 'refreshSubscriptions').and.callFake(async () => {
+      if (++refreshes === 2) {
+        await db.delete('workouts', id);
+        await db.delete('syncQueue', `workout:${id}`);
+      }
+    });
+    spyOn(window, 'fetch').and.callFake(async (input, init) => {
+      if (init?.method === 'PUT') return new Response(null, { status: 409 });
+      if (String(input) === '/api/sync') return Response.json([]);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    await store.saveWorkout({
+      id, gymId: '', catalogId: 'followed-test', kind: 'strength', startedAt: '2025-01-01',
+      status: 'active', exercises: [], note: '', imageIds: [], updatedAt: ''
+    });
+    await sync.syncNow();
+    expect(await db.get('workouts', id)).toBeUndefined();
+    expect(await db.get('syncQueue', `workout:${id}`)).toBeUndefined();
+    expect(sync.state()).toBe('synced');
+  });
+
   it('does not replace a new local image with a download already in flight', async () => {
     const imageId = 'sync-race-test-image';
     const metadata = {

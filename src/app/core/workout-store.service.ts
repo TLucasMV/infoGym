@@ -75,6 +75,7 @@ export class WorkoutStore {
       return;
     }
 
+    const { essencialBenchGif } = await import('./frango-essencial-bench-gif');
     const db = await getDatabase();
     const transaction = db.transaction(['exercises', 'trainingGroups', 'catalogs', 'gyms', 'metadata'], 'readwrite');
     for (const exercise of seedExercises) {
@@ -108,7 +109,9 @@ export class WorkoutStore {
     if (!await transaction.objectStore('metadata').get('frango-essencial-seeded')) {
       for (const exercise of essencialExercises) {
         if (!await transaction.objectStore('exercises').get(exercise.id)) {
-          await transaction.objectStore('exercises').put(exercise);
+          await transaction.objectStore('exercises').put(
+            exercise.id === 'frango-essencial-exercise-5' ? { ...exercise, imageDataUrl: essencialBenchGif } : exercise
+          );
         }
       }
       for (const group of essencialGroups) {
@@ -126,9 +129,49 @@ export class WorkoutStore {
       await transaction.objectStore('metadata').put({ key: 'frango-essencial-seeded', pending: false });
     }
     await transaction.done;
+    await this.migrateEssentialGif('frango-essencial-gif-v1');
 
     await this.refresh();
     this.ready.set(true);
+  }
+
+  async migrateEssentialGif(marker: string): Promise<void> {
+    const { essencialBenchGif } = await import('./frango-essencial-bench-gif');
+    const db = await getDatabase();
+    const transaction = db.transaction(['exercises', 'catalogs', 'metadata', 'workouts', 'syncQueue'], 'readwrite');
+    if (!await transaction.objectStore('metadata').get(marker)) {
+      const original = essencialExercises[4];
+      const current = await transaction.objectStore('exercises').get(original.id);
+      const catalog = await transaction.objectStore('catalogs').get(essencialCatalogId);
+      const pending = await transaction.objectStore('syncQueue').get(`exercise:${original.id}`);
+      const comparable = (exercise: Exercise) =>
+        JSON.stringify(Object.entries(exercise).sort(([a], [b]) => a.localeCompare(b)));
+      if (current && !Object.prototype.hasOwnProperty.call(current, 'imageDataUrl') &&
+          catalog?.exerciseIds.includes(current.id) && !pending && comparable(current) === comparable(original)) {
+        for (const workout of await transaction.objectStore('workouts').getAll()) {
+          let changed = false;
+          const exercises = workout.exercises.map(entry => {
+            if (entry.exerciseId !== current.id || entry.exerciseSnapshot) return entry;
+            changed = true;
+            return { ...entry, exerciseSnapshot: structuredClone(current) };
+          });
+          if (changed) {
+            await transaction.objectStore('workouts').put({ ...workout, exercises });
+            await transaction.objectStore('syncQueue').put({
+              id: `workout:${workout.id}`, type: 'workout', entityId: workout.id,
+              createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID()
+            });
+          }
+        }
+        await transaction.objectStore('exercises').put({ ...current, imageDataUrl: essencialBenchGif });
+        await transaction.objectStore('syncQueue').put({
+          id: `exercise:${current.id}`, type: 'exercise', entityId: current.id,
+          createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(), previousExercise: current
+        });
+      }
+      await transaction.objectStore('metadata').put({ key: marker, pending: false });
+    }
+    await transaction.done;
   }
 
   async refresh(): Promise<void> {
@@ -482,9 +525,13 @@ export class WorkoutStore {
 
   async duplicateCatalog(catalog: ExerciseCatalog, name: string, gymNames: string[]): Promise<ExerciseCatalog> {
     if (!name.trim()) throw new Error('Informe o nome do catálogo.');
+    if (catalog.followedShareId) throw new Error('Catálogos acompanhados são somente leitura e não podem ser copiados.');
     const originals = catalog.exerciseIds.map(id => this.exercise(id)).filter((item): item is Exercise => !!item);
     if (originals.length !== catalog.exerciseIds.length) {
       throw new Error('Não foi possível encontrar todos os exercícios do catálogo.');
+    }
+    if (originals.some(exercise => exercise.followedShareId)) {
+      throw new Error('Exercícios de catálogos acompanhados não podem ser copiados.');
     }
     const groupIds = new Set(originals.flatMap(item => item.trainingGroupIds ?? []));
     const originalGroups = [...groupIds].map(id => this.trainingGroup(id));
@@ -528,28 +575,6 @@ export class WorkoutStore {
     await this.refresh();
     this.revision.update(value => value + 1);
     return result;
-  }
-
-  async mergeCatalogs(
-    sources: { catalogId: string; exerciseIds: string[] }[], name: string, gymNames: string[]
-  ): Promise<ExerciseCatalog> {
-    if (sources.length !== 2 || sources[0].catalogId === sources[1].catalogId) {
-      throw new Error('Selecione dois catálogos diferentes.');
-    }
-    if (!sources.some(source => source.exerciseIds.length)) {
-      throw new Error('Selecione pelo menos um exercício.');
-    }
-    const catalogs = sources.map(source => this.catalogs().find(catalog => catalog.id === source.catalogId));
-    if (catalogs.some(catalog => !catalog)) throw new Error('Um dos catálogos não está mais disponível.');
-    for (let index = 0; index < sources.length; index++) {
-      if (new Set(sources[index].exerciseIds).size !== sources[index].exerciseIds.length ||
-          sources[index].exerciseIds.some(id => !catalogs[index]!.exerciseIds.includes(id))) {
-        throw new Error('Os exercícios do catálogo mudaram. Revise sua seleção.');
-      }
-    }
-    return this.duplicateCatalog({
-      ...catalogs[0]!, exerciseIds: sources.flatMap(source => source.exerciseIds)
-    }, name, gymNames);
   }
 
   async importCatalog(name: string, gymNames: string[], rows: ImportedExercise[]): Promise<ExerciseCatalog> {

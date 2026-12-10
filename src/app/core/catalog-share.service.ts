@@ -40,7 +40,7 @@ export class CatalogShareService {
   }
 
   async publish(catalog: ExerciseCatalog): Promise<string> {
-    if (catalog.followedShareId) throw new Error('Faça uma cópia antes de publicar este catálogo.');
+    if (catalog.followedShareId) throw new Error('Catálogos acompanhados não podem ser publicados.');
     const response = await this.send('/api/catalog-shares/', 'POST', await this.content(catalog.id));
     const result = await response.json() as { id: string };
     await this.store.saveCatalog({ ...catalog, publishedShareId: result.id });
@@ -57,11 +57,6 @@ export class CatalogShareService {
   async follow(id: string): Promise<void> {
     await this.send(`/api/catalog-shares/${encodeURIComponent(id)}/follow`, 'POST');
     await this.refreshSubscriptions();
-  }
-
-  async copy(share: SharedCatalog): Promise<ExerciseCatalog> {
-    if (!share.active) throw new Error('Este catálogo não está mais disponível para copiar.');
-    return this.materialize(share, true);
   }
 
   async publishChanges(): Promise<void> {
@@ -82,15 +77,56 @@ export class CatalogShareService {
     this.previousRefresh = new Promise<void>(resolve => { release = resolve; });
     await previous;
     try {
-      const subscriptions = await this.get<SharedCatalog[]>('/api/catalog-shares/subscriptions');
+      const subscriptions = await this.get<(Omit<SharedCatalog, 'content'> & { content: SharedCatalogContent | null })[]>(
+        '/api/catalog-shares/subscriptions'
+      );
       for (const share of subscriptions) {
-        await this.materialize(share, false);
         if (!share.active) {
-          await this.send(`/api/catalog-shares/${encodeURIComponent(share.id)}/follow`, 'DELETE');
+          await this.removeUnpublished(share.id);
+        } else {
+          if (!share.content) throw new Error('O catálogo acompanhado não contém exercícios.');
+          await this.materialize({ ...share, content: share.content });
         }
       }
     } finally {
       release();
+    }
+  }
+
+  private async removeUnpublished(shareId: string): Promise<void> {
+    const db = await getDatabase();
+    const tx = db.transaction(['catalogs', 'exercises', 'trainingGroups', 'workouts', 'syncQueue'], 'readwrite');
+    const catalogId = `followed-${shareId}`;
+    const catalog = await tx.objectStore('catalogs').get(catalogId);
+    if (catalog && catalog.followedShareId !== shareId) {
+      await tx.done;
+      return;
+    }
+    let changed = !!catalog;
+    await tx.objectStore('catalogs').delete(catalogId);
+    await tx.objectStore('syncQueue').delete(`catalog:${catalogId}`);
+    for (const exercise of await tx.objectStore('exercises').getAll()) {
+      if (exercise.followedShareId !== shareId) continue;
+      changed = true;
+      await tx.objectStore('exercises').delete(exercise.id);
+      await tx.objectStore('syncQueue').delete(`exercise:${exercise.id}`);
+    }
+    for (const group of await tx.objectStore('trainingGroups').getAll()) {
+      if (group.followedShareId !== shareId) continue;
+      changed = true;
+      await tx.objectStore('trainingGroups').delete(group.id);
+      await tx.objectStore('syncQueue').delete(`training-group:${group.id}`);
+    }
+    for (const workout of await tx.objectStore('workouts').getAll()) {
+      if (workout.catalogId !== catalogId) continue;
+      changed = true;
+      await tx.objectStore('workouts').delete(workout.id);
+      await tx.objectStore('syncQueue').delete(`workout:${workout.id}`);
+    }
+    await tx.done;
+    if (changed) {
+      await this.store.refresh();
+      this.store.revision.update(value => value + 1);
     }
   }
 
@@ -120,21 +156,20 @@ export class CatalogShareService {
     };
   }
 
-  private async materialize(share: SharedCatalog, copy: boolean): Promise<ExerciseCatalog> {
+  private async materialize(share: SharedCatalog): Promise<ExerciseCatalog> {
     const source = share.content;
     const groupIds = new Map<string, string>();
     const exerciseIds = new Map<string, string>();
     for (const group of source.groups) {
-      groupIds.set(group.id, copy ? `training-group-${crypto.randomUUID()}` : await this.followId('group', share.id, group.id));
+      groupIds.set(group.id, await this.followId('group', share.id, group.id));
     }
     for (const exercise of source.exercises) {
-      exerciseIds.set(exercise.id, copy ? `exercise-${crypto.randomUUID()}` : await this.followId('exercise', share.id, exercise.id));
+      exerciseIds.set(exercise.id, await this.followId('exercise', share.id, exercise.id));
     }
-    const catalogId = copy ? `catalog-${crypto.randomUUID()}` : `followed-${share.id}`;
-    const followed = !copy && share.active;
+    const catalogId = `followed-${share.id}`;
     const groups: TrainingGroup[] = source.groups.map(group => ({
       ...group, id: groupIds.get(group.id)!, custom: true,
-      ...(followed ? { followedShareId: share.id } : {})
+      followedShareId: share.id
     }));
     const exercises: Exercise[] = source.exercises.map(exercise => ({
       ...exercise, id: exerciseIds.get(exercise.id)!, custom: true,
@@ -143,7 +178,7 @@ export class CatalogShareService {
         if (!mapped) throw new Error('O catálogo contém um grupo desconhecido.');
         return mapped;
       }),
-      ...(followed ? { followedShareId: share.id } : {})
+      followedShareId: share.id
     }));
     const mappedExerciseIds = source.catalog.exerciseIds.map(id => {
       const mapped = exerciseIds.get(id);
@@ -158,17 +193,16 @@ export class CatalogShareService {
       await tx.done;
       return existing;
     }
-    if (existing && !copy && existing.followedShareId !== share.id) {
+    if (existing && existing.followedShareId !== share.id) {
       await tx.done;
       throw new Error('Não foi possível atualizar o catálogo acompanhado.');
     }
     const now = new Date().toISOString();
     const catalog: ExerciseCatalog = {
-      id: catalogId, name: copy ? `${source.catalog.name} - cópia` : source.catalog.name,
+      id: catalogId, name: source.catalog.name,
       gymNames: source.catalog.gymNames, exerciseIds: mappedExerciseIds,
       order: existing?.order ?? this.store.catalogs().length, createdAt: existing?.createdAt ?? now,
-      ...(followed ? { followedShareId: share.id, followedOwnerName: share.ownerName } : {}),
-      ...(!copy && !share.active ? { detachedShareId: share.id } : {})
+      followedShareId: share.id, followedOwnerName: share.ownerName
     };
     const queue = tx.objectStore('syncQueue');
     const oldExercises = new Map<string, Exercise>();
@@ -180,7 +214,7 @@ export class CatalogShareService {
       if (previous) oldExercises.set(exercise.id, previous);
       await tx.objectStore('exercises').put(exercise);
       const pending = await queue.get(`exercise:${exercise.id}`);
-      if (!followed || pending) {
+      if (pending) {
         await queue.put({
           id: `exercise:${exercise.id}`, type: 'exercise', entityId: exercise.id,
           createdAt: now, attempts: 0, changeId: crypto.randomUUID(),
@@ -194,7 +228,7 @@ export class CatalogShareService {
       dataChanged = true;
       await tx.objectStore('trainingGroups').put(group);
       const pending = await queue.get(`training-group:${group.id}`);
-      if (!followed || pending) {
+      if (pending) {
         await queue.put({
           id: `training-group:${group.id}`, type: 'training-group', entityId: group.id,
           createdAt: now, attempts: 0, changeId: crypto.randomUUID()
@@ -223,7 +257,7 @@ export class CatalogShareService {
       dataChanged = true;
       await tx.objectStore('catalogs').put(catalog);
       const pending = await queue.get(`catalog:${catalog.id}`);
-      if (!followed || pending) {
+      if (pending) {
         await queue.put(catalogSyncChange(catalog, existing?.followedShareId ? null : existing ?? null, pending));
       }
     }

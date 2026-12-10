@@ -58,6 +58,18 @@ public static class SyncEndpoints
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var record = await db.SyncRecords.FindAsync([userId, kind, entityId], cancellationToken);
             var payload = JsonNode.Parse(document.RootElement.GetRawText())!.AsObject();
+            if (kind == "workout")
+            {
+                if (record is { Deleted: true } &&
+                    (JsonNode.Parse(record.Json) as JsonObject)?["reason"]?.GetValue<string>() == "unpublished-catalog")
+                    return Results.Conflict(new { error = "This workout belonged to an unpublished catalog." });
+                if (payload["catalogId"] is JsonValue catalogId &&
+                    catalogId.TryGetValue<string>(out var catalogKey) &&
+                    catalogKey.StartsWith("followed-", StringComparison.Ordinal) &&
+                    Guid.TryParse(catalogKey["followed-".Length..], out var shareId) &&
+                    await db.CatalogShares.AnyAsync(share => share.Id == shareId.ToString() && !share.Active, cancellationToken))
+                    return Results.Conflict(new { error = "This catalog is no longer published." });
+            }
             if (kind == "exercise")
             {
                 if (request.Headers["X-InfoGym-Exercise-Revision"] != "2" ||

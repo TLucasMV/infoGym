@@ -54,7 +54,7 @@ public static class CatalogEndpoints
             return Results.Ok(records.Select(record => new
             {
                 record.Id, record.Active, record.OwnerId, record.OwnerName,
-                Content = JsonSerializer.Deserialize<CatalogContent>(record.Json, JsonOptions)
+                Content = record.Active ? JsonSerializer.Deserialize<CatalogContent>(record.Json, JsonOptions) : null
             }));
         });
 
@@ -64,8 +64,7 @@ public static class CatalogEndpoints
             var key = id.ToString();
             var userId = Auth.UserId(principal);
             var share = await db.CatalogShares.AsNoTracking().SingleOrDefaultAsync(item => item.Id == key, ct);
-            if (share is null || (!share.Active && share.OwnerId != userId &&
-                !await db.CatalogSubscriptions.AnyAsync(item => item.UserId == userId && item.ShareId == key, ct)))
+            if (share is null || (!share.Active && share.OwnerId != userId))
                 return Results.NotFound();
             var owner = await db.Users.AsNoTracking().Where(user => user.Id == share.OwnerId)
                 .Select(user => user.Name).SingleAsync(ct);
@@ -125,10 +124,26 @@ public static class CatalogEndpoints
         shares.MapDelete("/{id:guid}", async (
             Guid id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var share = await db.CatalogShares.FindAsync([id.ToString()], ct);
             if (share is null || share.OwnerId != Auth.UserId(principal)) return Results.NotFound();
+            var records = await (from record in db.SyncRecords
+                                 join subscription in db.CatalogSubscriptions on record.UserId equals subscription.UserId
+                                 where subscription.ShareId == share.Id && record.Kind == "workout" && !record.Deleted
+                                 select record).ToListAsync(ct);
+            foreach (var record in records)
+            {
+                using var workout = JsonDocument.Parse(record.Json);
+                if (!workout.RootElement.TryGetProperty("catalogId", out var catalogId) ||
+                    catalogId.ValueKind != JsonValueKind.String || catalogId.GetString() != $"followed-{share.Id}")
+                    continue;
+                record.Deleted = true;
+                record.Json = "{\"reason\":\"unpublished-catalog\"}";
+                record.UpdatedAt = DateTimeOffset.UtcNow;
+            }
             share.Active = false;
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return Results.NoContent();
         });
 
@@ -154,6 +169,8 @@ public static class CatalogEndpoints
             var subscription = await db.CatalogSubscriptions.FindAsync([Auth.UserId(principal), id.ToString()], ct);
             if (subscription is not null)
             {
+                if (await db.CatalogShares.AnyAsync(share => share.Id == subscription.ShareId && !share.Active, ct))
+                    return Results.NoContent();
                 db.CatalogSubscriptions.Remove(subscription);
                 await db.SaveChangesAsync(ct);
             }

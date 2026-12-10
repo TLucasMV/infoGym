@@ -36,8 +36,8 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(compiled.querySelector('.brand')?.textContent).toContain('BORA FRANGO!');
-    expect(compiled.querySelectorAll('.bottom-nav a').length).toBe(6);
-    expect(compiled.querySelector('.bottom-nav a[href="/social"]')?.textContent).toContain('Social');
+    expect(compiled.querySelectorAll('.bottom-nav a').length).toBe(5);
+    expect(compiled.querySelector('.bottom-nav a[href="/social"]')).toBeNull();
   });
 
   it('shows startup, offline and synchronization status without showing premature content', async () => {

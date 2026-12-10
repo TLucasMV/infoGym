@@ -3,9 +3,53 @@ import { catalogExercises, catalogGroups, previousCatalogExerciseId } from './ex
 import { essencialCatalogId, WorkoutStore } from './workout-store.service';
 import { legacyExercises, legacyTrainingGroups } from './seed-data';
 import { essencialExercises, essencialGroups } from './frango-essencial';
+import { essencialBenchGif } from './frango-essencial-bench-gif';
 import { getDatabase } from './database';
 
 describe('Starter exercise catalog', () => {
+  it('adds the verified GIF only to an unchanged exercise and snapshots old workouts', async () => {
+    const db = await getDatabase();
+    const exercise = essencialExercises[4];
+    const original = exercise;
+    const marker = 'frango-gif-test';
+    const workoutId = 'frango-gif-test-workout';
+    const savedExercise = await db.get('exercises', exercise.id);
+    const savedCatalog = await db.get('catalogs', essencialCatalogId);
+    const savedQueue = await db.get('syncQueue', `exercise:${exercise.id}`);
+    try {
+      await db.delete('metadata', marker);
+      await db.delete('syncQueue', `exercise:${exercise.id}`);
+      await db.put('exercises', original);
+      await db.put('catalogs', {
+        id: essencialCatalogId, name: 'Frango Essencial', gymNames: [], exerciseIds: [exercise.id],
+        order: 0, createdAt: '2025-01-01'
+      });
+      await db.put('workouts', {
+        id: workoutId, gymId: '', kind: 'strength', status: 'completed',
+        startedAt: '2025-01-01', updatedAt: '2025-01-01', note: '', imageIds: [],
+        exercises: [{ id: 'entry', exerciseId: exercise.id, sets: [], note: '' }]
+      });
+      const store = new WorkoutStore();
+      await store.migrateEssentialGif(marker);
+      expect((await db.get('exercises', exercise.id))?.imageDataUrl).toBe(essencialBenchGif);
+      expect((await db.get('syncQueue', `exercise:${exercise.id}`))?.previousExercise).toEqual(original);
+      expect((await db.get('workouts', workoutId))?.exercises[0].exerciseSnapshot).toEqual(original);
+      await db.delete('metadata', marker);
+      await db.delete('syncQueue', `exercise:${exercise.id}`);
+      await db.put('exercises', { ...original, name: 'Meu exercício' });
+      await store.migrateEssentialGif(marker);
+      expect((await db.get('exercises', exercise.id))?.imageDataUrl).toBeUndefined();
+      expect(await db.get('syncQueue', `exercise:${exercise.id}`)).toBeUndefined();
+    } finally {
+      await db.delete('metadata', marker);
+      await db.delete('workouts', workoutId);
+      await db.delete('syncQueue', `workout:${workoutId}`);
+      if (savedExercise) await db.put('exercises', savedExercise); else await db.delete('exercises', exercise.id);
+      if (savedCatalog) await db.put('catalogs', savedCatalog); else await db.delete('catalogs', essencialCatalogId);
+      if (savedQueue) await db.put('syncQueue', savedQueue); else await db.delete('syncQueue', `exercise:${exercise.id}`);
+    }
+  });
+
   it('adds Frango Essencial once without overwriting existing edits', async () => {
     const db = await getDatabase();
     const markerKey = 'frango-essencial-seeded';
@@ -23,6 +67,7 @@ describe('Starter exercise catalog', () => {
       const catalog = store.catalogs().find(item => item.id === essencialCatalogId);
       expect(catalog?.name).toBe('Frango Essencial');
       expect(catalog?.exerciseIds.length).toBe(49);
+      expect(store.exercise(essencialExercises[4].id)?.imageDataUrl).toBe(essencialBenchGif);
       expect(essencialExercises.every(exercise =>
         exercise.muscleGroups.length && exercise.trainingGroupIds?.every(id =>
           essencialGroups.some(group => group.id === id && exercise.targetRegions?.every(region => group.regions.includes(region)))
