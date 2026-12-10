@@ -416,7 +416,18 @@ export class WorkoutStore {
     return this.trainingGroups().find((group) => group.id === groupId);
   }
 
+  private requiredRegions(group: TrainingGroup, exercises: Exercise[], optional: Set<string>): string[] {
+    const groupExercises = exercises.filter(exercise => exercise.trainingGroupIds?.includes(group.id));
+    if (groupExercises.length && groupExercises.every(exercise => optional.has(exercise.id))) return [];
+    return group.regions.filter(region => {
+      const candidates = groupExercises.filter(exercise => exercise.targetRegions?.includes(region));
+      return !candidates.length || candidates.some(exercise => !optional.has(exercise.id));
+    });
+  }
+
   missingWorkoutRegions(workout: Workout): { group: TrainingGroup; regions: string[] }[] {
+    const exercises = this.exercisesForWorkout(workout);
+    const optional = new Set(this.catalogs().find(item => item.id === workout.catalogId)?.optionalExerciseIds ?? []);
     return (workout.trainingGroupIds ?? [])
       .map((id) => this.trainingGroup(id))
       .filter((group): group is TrainingGroup => !!group)
@@ -425,7 +436,7 @@ export class WorkoutStore {
           const exercise = this.workoutExercise(entry);
           return exercise?.trainingGroupIds?.includes(group.id) ? exercise.targetRegions ?? [] : [];
         }));
-        return { group, regions: group.regions.filter((region) => !trained.has(region)) };
+        return { group, regions: this.requiredRegions(group, exercises, optional).filter(region => !trained.has(region)) };
       })
       .filter((item) => item.regions.length > 0);
   }
@@ -435,13 +446,16 @@ export class WorkoutStore {
     group: TrainingGroup;
     regions: string[];
     nextGroup: boolean;
+    optional?: boolean;
   } | undefined {
     const missing = this.missingWorkoutRegions(workout);
     const used = new Set(workout.exercises.map((entry) => entry.exerciseId));
+    const optional = new Set(this.catalogs().find(item => item.id === workout.catalogId)?.optionalExerciseIds ?? []);
+    const candidates = this.exercisesForWorkout(workout);
     if (missing.length) {
       for (const item of missing) {
-        const exercise = this.exercisesForWorkout(workout).find((candidate) =>
-          !used.has(candidate.id) &&
+        const exercise = candidates.find((candidate) =>
+          !used.has(candidate.id) && !optional.has(candidate.id) &&
           candidate.trainingGroupIds?.includes(item.group.id) &&
           candidate.targetRegions?.some((region) => item.regions.includes(region))
         );
@@ -453,19 +467,31 @@ export class WorkoutStore {
     }
 
     const selected = new Set(workout.trainingGroupIds ?? []);
-    const suggested = this.nextTrainingRecommendation().group;
+    const extra = candidates.find(candidate => optional.has(candidate.id) && !used.has(candidate.id) &&
+      candidate.trainingGroupIds?.some(id => selected.has(id)));
+    if (extra) {
+      const group = extra.trainingGroupIds?.map(id => this.trainingGroup(id))
+        .find(item => item && selected.has(item.id));
+      if (group) return { group, regions: extra.targetRegions ?? [], exercise: extra, nextGroup: false, optional: true };
+    }
+    const suggested = this.nextTrainingRecommendation(undefined, workout.catalogId).group;
     const groups = this.selectableTrainingGroups().filter((group) => !selected.has(group.id));
     if (suggested && !selected.has(suggested.id)) {
       groups.sort((a, b) => Number(b.id === suggested.id) - Number(a.id === suggested.id));
     }
     for (const group of groups) {
-      const exercise = this.exercisesForWorkout(workout).find((candidate) =>
-        !used.has(candidate.id) && candidate.trainingGroupIds?.includes(group.id) &&
+      const exercise = candidates.find((candidate) =>
+        !used.has(candidate.id) && !optional.has(candidate.id) && candidate.trainingGroupIds?.includes(group.id) &&
         candidate.targetRegions?.some((region) => group.regions.includes(region))
       );
       if (exercise) {
         return { group, regions: group.regions, exercise, nextGroup: true };
       }
+    }
+    for (const group of groups) {
+      const exercise = candidates.find(candidate => optional.has(candidate.id) && !used.has(candidate.id) &&
+        candidate.trainingGroupIds?.includes(group.id));
+      if (exercise) return { group, regions: exercise.targetRegions ?? [], exercise, nextGroup: true, optional: true };
     }
     return undefined;
   }
@@ -553,6 +579,11 @@ export class WorkoutStore {
 
   async saveCatalog(catalog: ExerciseCatalog): Promise<void> {
     if (!catalog.name.trim()) throw new Error('Informe o nome do catálogo.');
+    if (catalog.optionalExerciseIds &&
+        (new Set(catalog.optionalExerciseIds).size !== catalog.optionalExerciseIds.length ||
+         catalog.optionalExerciseIds.some(id => !catalog.exerciseIds.includes(id)))) {
+      throw new Error('Os exercícios opcionais devem pertencer ao catálogo.');
+    }
     const updated = {
       ...catalog,
       name: catalog.name.trim(),
@@ -565,6 +596,7 @@ export class WorkoutStore {
       updated.name !== previous.name ||
       JSON.stringify(updated.gymNames) !== JSON.stringify(previous.gymNames) ||
       JSON.stringify(updated.exerciseIds) !== JSON.stringify(previous.exerciseIds) ||
+      JSON.stringify(updated.optionalExerciseIds ?? []) !== JSON.stringify(previous.optionalExerciseIds ?? []) ||
       updated.followedShareId !== previous.followedShareId
     )) {
       await tx.done;
@@ -668,6 +700,10 @@ export class WorkoutStore {
       id: createId('catalog'), name: name.trim(), gymNames: gymNames.map(item => item.trim()).filter(Boolean),
       exerciseIds: copies.map(item => item.id), order: this.catalogs().length, createdAt: new Date().toISOString()
     };
+    if (catalog.optionalExerciseIds?.length) {
+      const optional = new Set(catalog.optionalExerciseIds);
+      result.optionalExerciseIds = originals.flatMap((item, index) => optional.has(item.id) ? [copies[index].id] : []);
+    }
     const db = await getDatabase();
     const tx = db.transaction(['catalogs', 'exercises', 'trainingGroups', 'syncQueue'], 'readwrite');
     for (const group of groups) {
@@ -888,69 +924,47 @@ export class WorkoutStore {
       const date = new Date(workout.startedAt);
       return workout.kind !== 'cardio' && date >= previousStart && date < currentStart;
     });
-    const trained = new Set(
-      previousWorkouts.flatMap((workout) => workout.trainingGroupIds ?? [])
-    );
-    return this.selectableTrainingGroups()
-      .filter((group) => !trained.has(group.id))
+    const catalogId = previousWorkouts[0]?.catalogId ?? this.completedWorkouts()
+      .find(workout => new Date(workout.startedAt) < currentStart)?.catalogId ?? this.catalogs()[0]?.id;
+    const catalog = this.catalogs().find(item => item.id === catalogId);
+    const exercises = catalog ? this.exercises().filter(item => catalog.exerciseIds.includes(item.id)) : this.exercises();
+    const optional = new Set(catalog?.optionalExerciseIds ?? []);
+    const trained = this.trainedGroupIds(previousWorkouts);
+    return this.recommendationGroups(catalog, exercises, optional)
+      .filter(group => !trained.has(group.id))
       .map((group) => group.name);
   }
 
-  nextTrainingRecommendation(now = new Date()): {
+  private trainedGroupIds(workouts: Workout[]): Set<string> {
+    return new Set(workouts.flatMap(workout => workout.exercises.filter(isExerciseRecorded)
+      .flatMap(entry => this.workoutExercise(entry)?.trainingGroupIds ?? [])));
+  }
+
+  private recommendationGroups(catalog: ExerciseCatalog | undefined, exercises: Exercise[], optional: Set<string>): TrainingGroup[] {
+    return this.selectableTrainingGroups().filter(group => {
+      const matching = exercises.filter(exercise => exercise.trainingGroupIds?.includes(group.id));
+      return catalog ? matching.some(exercise => !optional.has(exercise.id)) :
+        !matching.length || matching.some(exercise => !optional.has(exercise.id));
+    });
+  }
+
+  nextTrainingRecommendation(now = new Date(), catalogId?: string): {
     isMonday: boolean;
     group?: TrainingGroup;
     missingRegions: string[];
     reason: string;
   } {
-    if (now.getDay() === 1) {
-      return {
-        isMonday: true,
-        missingRegions: this.previousWeekReport(now),
-        reason: 'Relatório da semana anterior'
-      };
-    }
-
     const weekStart = this.currentWeekStart(now);
     const currentWeek = this.completedWorkouts().filter(
-      (workout) => workout.kind !== 'cardio' && new Date(workout.startedAt) >= weekStart
+      workout => workout.kind !== 'cardio' && new Date(workout.startedAt) >= weekStart &&
+        new Date(workout.startedAt) <= now
     );
-    const activeGroup = this.trainingGroups().find((group) =>
-      this.activeWorkout()?.trainingGroupIds?.includes(group.id)
-    );
-    const mostRecentGroup = this.selectableTrainingGroups().find((group) =>
-      currentWeek[0]?.trainingGroupIds?.includes(group.id)
-    );
-    const focusedGroup = activeGroup ?? mostRecentGroup;
-
-    if (focusedGroup) {
-      const trainedRegions = new Set(
-        currentWeek
-          .filter((workout) => workout.trainingGroupIds?.includes(focusedGroup.id))
-          .flatMap((workout) =>
-            workout.exercises.flatMap((entry) =>
-              isExerciseRecorded(entry)
-                ? (this.workoutExercise(entry)?.trainingGroupIds?.includes(focusedGroup.id)
-                    ? this.workoutExercise(entry)?.targetRegions ?? []
-                    : [])
-                : []
-            )
-          )
-      );
-      const missingRegions = focusedGroup.regions.filter((region) => !trainedRegions.has(region));
-      if (missingRegions.length) {
-        return {
-          isMonday: false,
-          group: focusedGroup,
-          missingRegions,
-          reason: 'Complete o estímulo que ficou faltando no último treino'
-        };
-      }
-
-    }
-
-    const trainedGroupIds = new Set(
-      currentWeek.flatMap((workout) => workout.trainingGroupIds ?? [])
-    );
+    const catalog = this.catalogs().find(item =>
+      item.id === (catalogId ?? this.activeWorkout()?.catalogId ?? currentWeek[0]?.catalogId ?? this.catalogs()[0]?.id));
+    const exercises = catalog ? this.exercises().filter(exercise => catalog.exerciseIds.includes(exercise.id)) : this.exercises();
+    const optional = new Set(catalog?.optionalExerciseIds ?? []);
+    const groups = this.recommendationGroups(catalog, exercises, optional);
+    const trainedGroupIds = this.trainedGroupIds(currentWeek);
     const defaultOrder = [
       'catalog-chest',
       'catalog-biceps',
@@ -961,18 +975,38 @@ export class WorkoutStore {
       'catalog-hamstrings'
     ];
     const suggestedUntrained = defaultOrder
-      .map((id) => this.selectableTrainingGroups().find((candidate) => candidate.id === id))
+      .map(id => groups.find(candidate => candidate.id === id))
       .find((candidate) => candidate && !trainedGroupIds.has(candidate.id));
-    const group =
-      suggestedUntrained ??
-      this.selectableTrainingGroups().find((candidate) => !trainedGroupIds.has(candidate.id)) ??
-      focusedGroup ??
-      this.selectableTrainingGroups()[0];
+    const group = suggestedUntrained ?? groups.find(candidate => !trainedGroupIds.has(candidate.id));
+    if (group) {
+      return { isMonday: now.getDay() === 1, group,
+        missingRegions: this.requiredRegions(group, exercises, optional),
+        reason: 'Esse grupo ainda não foi treinado nesta semana' };
+    }
+    const recorded = currentWeek.flatMap(workout => workout.exercises.filter(isExerciseRecorded));
+    for (const trainedGroup of groups) {
+      const covered = new Set(recorded.flatMap(entry => {
+        const exercise = this.workoutExercise(entry);
+        return exercise?.trainingGroupIds?.includes(trainedGroup.id) ? exercise.targetRegions ?? [] : [];
+      }));
+      const missingRegions = this.requiredRegions(trainedGroup, exercises, optional).filter(region => !covered.has(region));
+      if (missingRegions.length) return {
+        isMonday: now.getDay() === 1, group: trainedGroup, missingRegions,
+        reason: 'Todas as outras áreas obrigatórias já foram treinadas nesta semana'
+      };
+    }
+    const done = new Set(recorded.map(entry => entry.exerciseId));
+    const extra = exercises.find(exercise => optional.has(exercise.id) && !done.has(exercise.id));
+    const optionalGroup = extra?.trainingGroupIds?.map(id => this.trainingGroup(id)).find(Boolean);
+    if (optionalGroup && extra) return {
+      isMonday: now.getDay() === 1, group: optionalGroup, missingRegions: extra.targetRegions ?? [],
+      reason: 'Sugestão opcional'
+    };
     return {
-      isMonday: false,
-      group,
-      missingRegions: group?.regions ?? [],
-      reason: group ? 'Esse grupo ainda não foi priorizado nesta semana' : 'Cadastre um grupo de treino'
+      isMonday: now.getDay() === 1,
+      group: groups[0],
+      missingRegions: groups[0] ? this.requiredRegions(groups[0], exercises, optional) : [],
+      reason: groups[0] ? 'Todos os grupos obrigatórios já foram treinados nesta semana' : 'Cadastre um grupo de treino'
     };
   }
 

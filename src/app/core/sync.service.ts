@@ -45,6 +45,7 @@ function isCatalog(value: Record<string, unknown>, id: string): value is Exercis
     Array.isArray(item) && item.every(part => typeof part === 'string');
   return value['id'] === id && typeof value['name'] === 'string' &&
     strings(value['gymNames']) && strings(value['exerciseIds']) &&
+    (value['optionalExerciseIds'] === undefined || strings(value['optionalExerciseIds'])) &&
     typeof value['order'] === 'number' && typeof value['createdAt'] === 'string' &&
     (value['publishedShareId'] === undefined || typeof value['publishedShareId'] === 'string') &&
     (value['followedShareId'] === undefined || typeof value['followedShareId'] === 'string') &&
@@ -510,7 +511,9 @@ export class SyncService {
     for (const catalog of affected) {
       const exerciseIds = catalog.exerciseIds.flatMap(id =>
         id === review.local.id ? (review.remote ? [id, copy.id] : [copy.id]) : [id]);
-      const updated = { ...catalog, exerciseIds };
+      const optionalExerciseIds = catalog.optionalExerciseIds?.flatMap(id =>
+        id === review.local.id ? (review.remote ? [id, copy.id] : [copy.id]) : [id]);
+      const updated = { ...catalog, exerciseIds, ...(optionalExerciseIds ? { optionalExerciseIds } : {}) };
       await tx.objectStore('catalogs').put(updated);
       const pending = await queue.get(`catalog:${catalog.id}`);
       await queue.put(catalogSyncChange(updated, catalog, pending));

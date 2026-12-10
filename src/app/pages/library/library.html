@@ -206,6 +206,7 @@
         <div class="exercise-copy">
           <strong>{{ exercise.name }}</strong>
           <div>
+            @if (catalog()?.optionalExerciseIds?.includes(exercise.id)) { <span>Opcional</span> }
             @for (groupId of exercise.trainingGroupIds ?? []; track groupId) {
               @if (store.trainingGroup(groupId); as group) {
                 <span>{{ group.name }}</span>
@@ -223,6 +224,11 @@
           </div>
         </div>
         @if (!catalog()?.followedShareId) {
+          <button class="secondary compact" type="button" [disabled]="!!busyMessage()"
+            [attr.aria-pressed]="!!catalog()?.optionalExerciseIds?.includes(exercise.id)"
+            (click)="toggleOptional(exercise)">
+            {{ catalog()?.optionalExerciseIds?.includes(exercise.id) ? 'Tornar obrigatório' : 'Marcar opcional' }}
+          </button>
           <button class="secondary compact" type="button" (click)="editExercise(exercise)">Editar</button>
         }
       </article>

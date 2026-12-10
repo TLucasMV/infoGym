@@ -27,6 +27,7 @@ export interface ExerciseCatalog {
   name: string;
   gymNames: string[];
   exerciseIds: string[];
+  optionalExerciseIds?: string[];
   order: number;
   createdAt: string;
   publishedShareId?: string;

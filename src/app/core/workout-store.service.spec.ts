@@ -88,7 +88,7 @@ describe('WorkoutStore recommendations', () => {
     store.workouts.set([]);
   });
 
-  it('shows only the previous-week report on Monday', () => {
+  it('keeps the previous-week report while recommending the new week on Monday', () => {
     store.workouts.set([completedWorkout('2025-01-07T12:00:00.000Z', biceps.id)]);
 
     const recommendation = store.nextTrainingRecommendation(
@@ -96,19 +96,18 @@ describe('WorkoutStore recommendations', () => {
     );
 
     expect(recommendation.isMonday).toBeTrue();
-    expect(recommendation.group).toBeUndefined();
-    expect(recommendation.missingRegions).toEqual(['Tríceps']);
+    expect(store.previousWeekReport(new Date('2025-01-13T12:00:00.000Z'))).toEqual(['Tríceps']);
+    expect(recommendation.group?.id).toBe(biceps.id);
   });
 
-  it('recommends short head and brachialis after a long-head workout', () => {
+  it('prioritizes an untrained group over unfinished regions of a trained group', () => {
     store.workouts.set([completedWorkout('2025-01-10T12:00:00.000Z', biceps.id)]);
 
     const recommendation = store.nextTrainingRecommendation(
       new Date('2025-01-10T18:00:00.000Z')
     );
 
-    expect(recommendation.group?.id).toBe(biceps.id);
-    expect(recommendation.missingRegions).toEqual(['Cabeça curta', 'Braquial']);
+    expect(recommendation.group?.id).toBe(triceps.id);
   });
 
   it('recommends after all selected groups and finds missing regions per group', () => {
@@ -120,8 +119,7 @@ describe('WorkoutStore recommendations', () => {
       new Date('2025-01-10T18:00:00.000Z')
     );
 
-    expect(recommendation.group?.id).toBe(biceps.id);
-    expect(recommendation.missingRegions).toContain('Braquial');
+    expect(recommendation.group?.id).toBe(triceps.id);
   });
 
   it('does not count cardio as a strength-group workout', () => {
@@ -134,8 +132,104 @@ describe('WorkoutStore recommendations', () => {
       new Date('2025-01-10T18:00:00.000Z')
     );
 
-    expect(recommendation.reason).toBe('Esse grupo ainda não foi priorizado nesta semana');
+    expect(recommendation.reason).toBe('Esse grupo ainda não foi treinado nesta semana');
     expect(recommendation.missingRegions).toEqual(biceps.regions);
+  });
+
+  it('suggests remaining required regions after all required groups have been trained', () => {
+    const extension: Exercise = {
+      id: 'extension', name: 'Extensão', trainingGroupIds: [triceps.id],
+      targetRegions: ['Cabeça longa'], muscleGroups: ['triceps'], movement: 'push'
+    };
+    store.exercises.update(items => [...items, extension]);
+    const workout = completedWorkout('2025-01-10T12:00:00.000Z', biceps.id);
+    workout.trainingGroupIds = [biceps.id, triceps.id];
+    workout.exercises.push({
+      id: 'second', exerciseId: extension.id, sets: [], note: '', seriesCount: 3, maxWeight: 10
+    });
+    store.workouts.set([workout]);
+    const result = store.nextTrainingRecommendation(new Date('2025-01-10T18:00:00'));
+    expect(result.group?.id).toBe(biceps.id);
+    expect(result.missingRegions).toEqual(['Cabeça curta', 'Braquial']);
+  });
+
+  it('does not penalize optional-only regions or groups but still suggests optional exercises', () => {
+    const optional: Exercise = {
+      id: 'optional', name: 'Opcional', trainingGroupIds: [biceps.id],
+      targetRegions: ['Braquial'], muscleGroups: ['biceps'], movement: 'pull'
+    };
+    const other: Exercise = {
+      id: 'other', name: 'Tríceps', trainingGroupIds: [triceps.id],
+      targetRegions: ['Cabeça longa'], muscleGroups: ['triceps'], movement: 'push'
+    };
+    store.exercises.set([inclineCurl, optional, other]);
+    store.catalogs.set([{
+      id: 'test-catalog', name: 'Teste', gymNames: [], exerciseIds: [inclineCurl.id, optional.id, other.id],
+      optionalExerciseIds: [optional.id, other.id], order: 0, createdAt: '2025-01-01'
+    }]);
+    const workout = { ...completedWorkout('2025-01-10T12:00:00.000Z', biceps.id), catalogId: 'test-catalog' };
+    expect(store.missingWorkoutRegions(workout)[0].regions).toEqual(['Cabeça curta']);
+    const optionalGroupWorkout = { ...workout, trainingGroupIds: [triceps.id], exercises: [] };
+    expect(store.missingWorkoutRegions(optionalGroupWorkout)).toEqual([]);
+    expect(store.nextWorkoutExercise(optionalGroupWorkout)?.exercise).toEqual(other);
+    const requiredShort: Exercise = { ...inclineCurl, id: 'short', targetRegions: ['Cabeça curta'] };
+    store.exercises.update(items => [...items, requiredShort]);
+    store.catalogs.update(items => items.map(catalog => ({ ...catalog, exerciseIds: [...catalog.exerciseIds, 'short'] })));
+    workout.exercises.push({ id: 'short-entry', exerciseId: 'short', sets: [], note: '', seriesCount: 3, maxWeight: 10 });
+    expect(store.missingWorkoutRegions(workout)).toEqual([]);
+    expect(store.nextWorkoutExercise(workout)).toEqual({
+      group: biceps, regions: ['Braquial'], exercise: optional, nextGroup: false, optional: true
+    });
+    store.workouts.set([workout]);
+    const recommendation = store.nextTrainingRecommendation(new Date('2025-01-10T18:00:00'), 'test-catalog');
+    expect(recommendation.reason).toBe('Sugestão opcional');
+    expect(recommendation.group?.id).toBe(biceps.id);
+    expect(store.previousWeekReport(new Date('2025-01-13T12:00:00.000Z'))).toEqual([]);
+  });
+
+  it('still requires a region when it has a non-optional exercise as well', () => {
+    const optional = { ...inclineCurl, id: 'optional' };
+    store.exercises.set([inclineCurl, optional]);
+    store.catalogs.set([{
+      id: 'test-catalog', name: 'Teste', gymNames: [], exerciseIds: [inclineCurl.id, optional.id],
+      optionalExerciseIds: [optional.id], order: 0, createdAt: '2025-01-01'
+    }]);
+    const workout = { ...completedWorkout('2025-01-10T12:00:00.000Z', biceps.id), catalogId: 'test-catalog', exercises: [] };
+    expect(store.missingWorkoutRegions(workout)[0].regions).toContain('Cabeça longa');
+  });
+
+  it('persists optional choices and remaps them when copying a catalog', async () => {
+    const db = await getDatabase();
+    const exercise = { ...inclineCurl, trainingGroupIds: [] };
+    const catalog = {
+      id: 'optional-copy-test', name: 'Teste', gymNames: [], exerciseIds: [exercise.id],
+      optionalExerciseIds: [exercise.id], order: 0, createdAt: '2025-01-01'
+    };
+    store.exercises.set([exercise]);
+    let copyId = '';
+    let copyExerciseId = '';
+    try {
+      await store.saveCatalog(catalog);
+      expect((await db.get('catalogs', catalog.id))?.optionalExerciseIds).toEqual([exercise.id]);
+      expect((await db.get('syncQueue', `catalog:${catalog.id}`))).toBeDefined();
+      await expectAsync(store.saveCatalog({ ...catalog, optionalExerciseIds: ['missing'] })).toBeRejected();
+      const copy = await store.duplicateCatalog(catalog, 'Cópia', []);
+      copyId = copy.id;
+      copyExerciseId = copy.exerciseIds[0];
+      expect(copyExerciseId).not.toBe(exercise.id);
+      expect((await db.get('catalogs', copy.id))?.optionalExerciseIds).toEqual([copyExerciseId]);
+    } finally {
+      await db.delete('catalogs', catalog.id);
+      await db.delete('syncQueue', `catalog:${catalog.id}`);
+      if (copyId) {
+        await db.delete('catalogs', copyId);
+        await db.delete('syncQueue', `catalog:${copyId}`);
+      }
+      if (copyExerciseId) {
+        await db.delete('exercises', copyExerciseId);
+        await db.delete('syncQueue', `exercise:${copyExerciseId}`);
+      }
+    }
   });
 
   it('requires an integer set count and an explicitly entered non-negative weight', () => {

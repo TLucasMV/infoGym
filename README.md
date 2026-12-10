@@ -10,13 +10,14 @@ when the phone reconnects.
 - Select an exercise catalog when starting a workout; gym names are catalog labels
 - Resume workouts using the selected catalog; legacy gym records remain in workout history
 - Select an editable muscle group after choosing the catalog
-- Receive recommendations based on muscle regions not yet covered
+- Prioritize untrained required groups, then uncovered required regions, then optional exercises
 - Review missed groups when a new week starts on Monday
 - Record the number of sets and maximum weight for each exercise, with optional notes
 - Get a suggested exercise for uncovered regions and a warning before finishing early
 - Review detailed set data from older workouts
 - Newly added workout exercises retain a snapshot of their details for history and recommendations
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
+- Mark individual catalog exercises optional; they remain suggestions without causing missing-region penalties
 - Search free exercise animations or ExerciseDB GIFs when creating or importing exercises
 - Use the editable Frango Essencial starter catalog with the exercises from the provided spreadsheet
 - Publish a catalog and share its link; followers receive read-only updates

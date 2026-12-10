@@ -255,9 +255,10 @@
 
     @if (nextExercise(); as suggestion) {
       <section class="next-exercise panel" aria-label="Sugestão de próximo exercício">
-        <span class="eyebrow">{{ suggestion.nextGroup ? 'PRÓXIMO GRUPO' : 'PRÓXIMO EXERCÍCIO' }}</span>
+        <span class="eyebrow">{{ suggestion.optional ? 'SUGESTÃO OPCIONAL' : suggestion.nextGroup ? 'PRÓXIMO GRUPO' : 'PRÓXIMO EXERCÍCIO' }}</span>
         @if (suggestion.exercise; as exercise) {
           <strong>{{ exercise.name }}</strong>
+          @if (catalog()?.optionalExerciseIds?.includes(exercise.id)) { <small>Opcional</small> }
           <p>{{ suggestion.group.name }} · {{ exercise.targetRegions?.join(' · ') }}</p>
           <div class="equipment-chips">
             @if (exercise.equipmentCategory) {

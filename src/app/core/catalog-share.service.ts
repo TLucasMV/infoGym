@@ -4,7 +4,7 @@ import { catalogSyncChange, Exercise, ExerciseCatalog, TrainingGroup } from './m
 import { WorkoutStore } from './workout-store.service';
 
 export interface SharedCatalogContent {
-  catalog: Pick<ExerciseCatalog, 'id' | 'name' | 'gymNames' | 'exerciseIds'>;
+  catalog: Pick<ExerciseCatalog, 'id' | 'name' | 'gymNames' | 'exerciseIds' | 'optionalExerciseIds'>;
   exercises: Exercise[];
   groups: TrainingGroup[];
 }
@@ -151,7 +151,10 @@ export class CatalogShareService {
     }
     await tx.done;
     return {
-      catalog: { id: catalog.id, name: catalog.name, gymNames: catalog.gymNames, exerciseIds: catalog.exerciseIds },
+      catalog: {
+        id: catalog.id, name: catalog.name, gymNames: catalog.gymNames, exerciseIds: catalog.exerciseIds,
+        ...(catalog.optionalExerciseIds ? { optionalExerciseIds: catalog.optionalExerciseIds } : {})
+      },
       exercises, groups
     };
   }
@@ -204,6 +207,13 @@ export class CatalogShareService {
       order: existing?.order ?? this.store.catalogs().length, createdAt: existing?.createdAt ?? now,
       followedShareId: share.id, followedOwnerName: share.ownerName
     };
+    if (source.catalog.optionalExerciseIds?.length) {
+      catalog.optionalExerciseIds = source.catalog.optionalExerciseIds.map(id => {
+        const mapped = exerciseIds.get(id);
+        if (!mapped) throw new Error('O catálogo contém um exercício opcional desconhecido.');
+        return mapped;
+      });
+    }
     const queue = tx.objectStore('syncQueue');
     const oldExercises = new Map<string, Exercise>();
     let dataChanged = false;

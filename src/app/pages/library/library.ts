@@ -90,6 +90,24 @@ export class LibraryPage {
     });
   }
 
+  async toggleOptional(exercise: Exercise): Promise<void> {
+    const catalog = this.catalog();
+    if (!catalog || catalog.followedShareId || this.busyMessage()) return;
+    const optional = new Set(catalog.optionalExerciseIds ?? []);
+    if (optional.has(exercise.id)) optional.delete(exercise.id); else optional.add(exercise.id);
+    this.busyMessage.set('Salvando preferência do catálogo...');
+    this.error.set('');
+    try {
+      const { optionalExerciseIds: _, ...rest } = catalog;
+      await this.store.saveCatalog(optional.size ? { ...rest, optionalExerciseIds: [...optional] } : rest);
+    } catch (error) {
+      console.error('Não foi possível atualizar o exercício opcional.', error);
+      this.error.set('Não foi possível atualizar o exercício opcional. Tente novamente.');
+    } finally {
+      this.busyMessage.set('');
+    }
+  }
+
   editGroup(groupId: string): void {
     const group = this.store.trainingGroup(groupId);
     if (!group) {

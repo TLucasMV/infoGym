@@ -357,7 +357,8 @@ describe('SyncService concurrent edits', () => {
       await db.put('exercises', local);
       await db.put('workouts', workout);
       await db.put('catalogs', {
-        id: catalogId, name: 'Catalog', gymNames: [], exerciseIds: [exerciseId], order: 0, createdAt: ''
+        id: catalogId, name: 'Catalog', gymNames: [], exerciseIds: [exerciseId],
+        optionalExerciseIds: [exerciseId], order: 0, createdAt: ''
       });
       await db.put('syncQueue', {
         id: `exercise:${exerciseId}`, type: 'exercise', entityId: exerciseId, createdAt: '', attempts: 0
@@ -370,6 +371,7 @@ describe('SyncService concurrent edits', () => {
       const catalog = (await db.get('catalogs', catalogId))!;
       copyId = catalog.exerciseIds[1];
       expect(catalog.exerciseIds[0]).toBe(exerciseId);
+      expect(catalog.optionalExerciseIds).toEqual([exerciseId, copyId]);
       expect((await db.get('exercises', exerciseId))?.name).toBe('Remote');
       expect((await db.get('exercises', copyId))?.name).toBe('Local');
       expect((await db.get('workouts', id))?.exercises[0].exerciseSnapshot?.name).toBe('Local');

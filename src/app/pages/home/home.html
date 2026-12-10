@@ -24,10 +24,10 @@
       <div>
         <span class="eyebrow">FECHAMENTO SEMANAL</span>
         <h2>Semana nova, sem cobrança.</h2>
-        @if (recommendation().missingRegions.length) {
+        @if (store.previousWeekReport().length) {
           <p>Na semana passada, ainda ficaram:</p>
           <div class="region-list">
-            @for (group of recommendation().missingRegions; track group) {
+            @for (group of store.previousWeekReport(); track group) {
               <span>{{ group }}</span>
             }
           </div>
@@ -36,13 +36,13 @@
         }
       </div>
     </section>
-  } @else {
+  }
     <section class="recommendation">
       <div class="recommendation-icon">→</div>
       <div>
         <span class="eyebrow">PRÓXIMO FOCO</span>
         @if (recommendation().group; as group) {
-          <h2>Seu próximo treino deve ser {{ group.name }}.</h2>
+          <h2>{{ recommendation().reason === 'Sugestão opcional' ? 'Uma opção é treinar' : 'Seu próximo treino deve ser' }} {{ group.name }}.</h2>
           <p>{{ recommendation().reason }}.</p>
           <div class="region-list">
             @for (region of recommendation().missingRegions; track region) {
@@ -54,8 +54,6 @@
         }
       </div>
     </section>
-  }
-
   <section class="recent">
     <div class="section-heading">
       <div>

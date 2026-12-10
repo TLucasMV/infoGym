@@ -14,7 +14,8 @@ public static class CatalogEndpoints
          "core", "quadriceps", "hamstrings", "adductors", "glutes", "calves"];
 
     public sealed record CatalogContent(CatalogData Catalog, List<ExerciseData> Exercises, List<GroupData> Groups);
-    public sealed record CatalogData(string Id, string Name, List<string> GymNames, List<string> ExerciseIds);
+    public sealed record CatalogData(string Id, string Name, List<string> GymNames, List<string> ExerciseIds,
+        List<string>? OptionalExerciseIds);
     public sealed record GroupData(string Id, string Name, List<string> Regions, string CreatedAt, bool? Custom);
     public sealed record ExerciseData(
         string Id, string Name, List<string>? TrainingGroupIds, List<string>? TargetRegions,
@@ -224,6 +225,10 @@ public static class CatalogEndpoints
             content.Exercises.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != content.Exercises.Count ||
             !catalog.ExerciseIds.ToHashSet(StringComparer.Ordinal).SetEquals(content.Exercises.Select(item => item.Id)))
             return "Os exercícios do catálogo são inválidos.";
+        if (catalog.OptionalExerciseIds is { } optional &&
+            (optional.Distinct(StringComparer.Ordinal).Count() != optional.Count ||
+             optional.Any(id => !catalog.ExerciseIds.Contains(id, StringComparer.Ordinal))))
+            return "Os exercícios opcionais do catálogo são inválidos.";
         if (content.Groups.Any(group => group is null || !ValidText(group.Id, 200) ||
             !ValidText(group.Name, 150) || !ValidText(group.CreatedAt, 100) || group.Regions is null ||
             group.Regions.Count > 100 || group.Regions.Any(region => !ValidText(region, 150))) ||

@@ -44,7 +44,7 @@ describe('shared catalogs', () => {
     const share: SharedCatalog = {
       id: shareId, ownerId: 7, ownerName: 'Ana', active: true,
       content: {
-        catalog: { id: 'original', name: 'Treino', gymNames: ['Academia'], exerciseIds: ['exercise'] },
+        catalog: { id: 'original', name: 'Treino', gymNames: ['Academia'], exerciseIds: ['exercise'], optionalExerciseIds: ['exercise'] },
         groups: [{ id: 'group', name: 'Peito', regions: ['Superior'], createdAt: '2025-01-01' }],
         exercises: [{
           id: 'exercise', name: 'Supino', trainingGroupIds: ['group'], targetRegions: ['Superior'],
@@ -68,6 +68,8 @@ describe('shared catalogs', () => {
     const catalog = (await db.get('catalogs', `followed-${shareId}`))!;
     const exercise = (await db.get('exercises', catalog.exerciseIds[0]))!;
     expect(catalog.followedShareId).toBe(shareId);
+    expect(catalog.optionalExerciseIds).toEqual([exercise.id]);
+    await expectAsync(store.saveCatalog({ ...catalog, optionalExerciseIds: [] })).toBeRejected();
     expect(await db.get('syncQueue', `exercise:${exercise.id}`)).toBeUndefined();
     expect(await db.get('syncQueue', `catalog:${catalog.id}`)).toBeUndefined();
     await expectAsync(store.saveExercise({ ...exercise, name: 'Tentativa' })).toBeRejected();
@@ -81,7 +83,9 @@ describe('shared catalogs', () => {
     await db.put('workouts', workout);
     await db.put('workouts', { ...workout, id: otherWorkoutId, catalogId: 'other' });
     share.content.exercises[0].name = 'Supino atualizado';
+    share.content.catalog.optionalExerciseIds = [];
     await shares.refreshSubscriptions();
+    expect((await db.get('catalogs', catalog.id))?.optionalExerciseIds).toBeUndefined();
     expect((await db.get('exercises', exercise.id))?.name).toBe('Supino atualizado');
     expect((await db.get('workouts', workoutId))?.exercises[0].exerciseSnapshot?.name).toBe('Supino');
     const revision = store.revision();
