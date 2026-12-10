@@ -1,9 +1,54 @@
 import { seedExercises, seedTrainingGroups } from './seed-data';
 import { catalogExercises, catalogGroups, previousCatalogExerciseId } from './exercise-catalog';
-import { WorkoutStore } from './workout-store.service';
+import { essencialCatalogId, WorkoutStore } from './workout-store.service';
 import { legacyExercises, legacyTrainingGroups } from './seed-data';
+import { essencialExercises, essencialGroups } from './frango-essencial';
+import { getDatabase } from './database';
 
 describe('Starter exercise catalog', () => {
+  it('adds Frango Essencial once without overwriting existing edits', async () => {
+    const db = await getDatabase();
+    const markerKey = 'frango-essencial-seeded';
+    const savedMarker = await db.get('metadata', markerKey);
+    const savedCatalog = await db.get('catalogs', essencialCatalogId);
+    const savedExercises = await Promise.all(essencialExercises.map(exercise => db.get('exercises', exercise.id)));
+    const savedGroups = await Promise.all(essencialGroups.map(group => db.get('trainingGroups', group.id)));
+    try {
+      await db.delete('metadata', markerKey);
+      await db.delete('catalogs', essencialCatalogId);
+      for (const exercise of essencialExercises) await db.delete('exercises', exercise.id);
+      for (const group of essencialGroups) await db.delete('trainingGroups', group.id);
+      const store = new WorkoutStore();
+      await store.initialize();
+      const catalog = store.catalogs().find(item => item.id === essencialCatalogId);
+      expect(catalog?.name).toBe('Frango Essencial');
+      expect(catalog?.exerciseIds.length).toBe(49);
+      expect(essencialExercises.every(exercise =>
+        exercise.muscleGroups.length && exercise.trainingGroupIds?.every(id =>
+          essencialGroups.some(group => group.id === id && exercise.targetRegions?.every(region => group.regions.includes(region)))
+        )
+      )).toBeTrue();
+      await db.put('exercises', { ...essencialExercises[0], name: 'Nome editado' });
+      await db.put('catalogs', { ...catalog!, name: 'Catálogo editado', exerciseIds: [] });
+      const reopened = new WorkoutStore();
+      await reopened.initialize();
+      expect(reopened.exercise(essencialExercises[0].id)?.name).toBe('Nome editado');
+      expect(reopened.catalogs().find(item => item.id === essencialCatalogId)?.name).toBe('Catálogo editado');
+      expect(reopened.catalogs().find(item => item.id === essencialCatalogId)?.exerciseIds).toEqual([]);
+    } finally {
+      if (savedMarker) await db.put('metadata', savedMarker); else await db.delete('metadata', markerKey);
+      if (savedCatalog) await db.put('catalogs', savedCatalog); else await db.delete('catalogs', essencialCatalogId);
+      for (const [index, exercise] of essencialExercises.entries()) {
+        if (savedExercises[index]) await db.put('exercises', savedExercises[index]!);
+        else await db.delete('exercises', exercise.id);
+      }
+      for (const [index, group] of essencialGroups.entries()) {
+        if (savedGroups[index]) await db.put('trainingGroups', savedGroups[index]!);
+        else await db.delete('trainingGroups', group.id);
+      }
+    }
+  });
+
   it('contains at least one exercise for every default group region', () => {
     const uncovered: string[] = [];
     for (const group of seedTrainingGroups) {

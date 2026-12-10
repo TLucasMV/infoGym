@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using InfoGym.Api;
 using InfoGym.Api.Data;
 using InfoGym.Api.Services;
@@ -7,10 +8,12 @@ using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.AddFilter("System.Net.Http.HttpClient.ExerciseDb", LogLevel.Warning);
 
 var connectionString = builder.Configuration.GetConnectionString("Default") ?? "Data Source=data/infogym.db";
 var connection = new SqliteConnectionStringBuilder(connectionString);
@@ -21,6 +24,30 @@ Directory.CreateDirectory(dataDirectory);
 builder.Services.AddDbContext<InfoGymDbContext>(options => options.UseSqlite(connection.ToString()));
 builder.Services.AddSingleton(new PhotoStore(Path.Combine(dataDirectory, "photos")));
 builder.Services.AddScoped<UserProvisioner>();
+builder.Services.AddSingleton<ExerciseDbCooldown>();
+builder.Services.AddHttpClient("ExerciseDb", client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = (context, _) =>
+    {
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        return ValueTask.CompletedTask;
+    };
+    options.AddFixedWindowLimiter("exercise-search", limiter =>
+    {
+        limiter.PermitLimit = 30;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+    options.AddFixedWindowLimiter("exercise-media", limiter =>
+    {
+        limiter.PermitLimit = 120;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+});
 
 var keys = builder.Services.AddDataProtection()
     .SetApplicationName("InfoGym")
@@ -165,12 +192,14 @@ if (servesWeb)
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapAuth(authOptions);
 app.MapSync();
 app.MapSocial();
 app.MapCatalogShares();
+app.MapExerciseImages();
 
 if (servesWeb)
 {

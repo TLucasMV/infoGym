@@ -288,6 +288,11 @@
                 (ngModelChange)="newExerciseName.set($event)"
               />
             </label>
+            <app-exercise-gif-picker [exerciseName]="newExerciseName()" (selected)="newExerciseImage.set($event)" (workingChange)="gifWorking.set($event)" />
+            @if (newExerciseImage()) {
+              <img class="exercise-illustration" [src]="newExerciseImage()" alt="GIF selecionado para o exercício" />
+              <button type="button" class="secondary" [disabled]="gifWorking()" (click)="newExerciseImage.set(undefined)">Remover GIF</button>
+            }
             <label>
               Grupo
               <select
@@ -329,7 +334,7 @@
             }
             <div class="form-actions">
               <button class="secondary" (click)="creatingExercise.set(false)">Cancelar</button>
-              <button class="primary" (click)="createExerciseInWorkout()">Criar e adicionar</button>
+              <button class="primary" [disabled]="gifWorking()" (click)="createExerciseInWorkout()">Criar e adicionar</button>
             </div>
           </div>
         } @else if (!followedCatalog()) {

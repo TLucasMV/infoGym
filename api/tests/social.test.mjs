@@ -152,7 +152,8 @@ test('social privacy and follows survive an existing-database upgrade', async ()
       groups: [{ id: 'group-1', name: 'Peito', regions: ['Superior'], createdAt: '2025-01-01', custom: true }],
       exercises: [{
         id: 'exercise-1', name: 'Supino', trainingGroupIds: ['group-1'], targetRegions: ['Superior'],
-        muscleGroups: ['chest'], movement: 'push', custom: true
+        muscleGroups: ['chest'], movement: 'push', custom: true,
+        imageDataUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
       }]
     };
     assert.equal((await request(server.origin, '/api/catalog-shares/')).status, 401);
@@ -166,6 +167,8 @@ test('social privacy and follows survive an existing-database upgrade', async ()
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}`)).status, 401);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}`, bob.cookie, 'PUT', catalog)).status, 404);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}/follow`, bob.cookie, 'POST')).status, 204);
+    const followedShare = await (await request(server.origin, `/api/catalog-shares/${shareId}`, bob.cookie)).json();
+    assert.equal(followedShare.content.exercises[0].imageDataUrl, catalog.exercises[0].imageDataUrl);
     const syncedCatalog = { ...catalog.catalog, order: 0, createdAt: '2025-01-01' };
     const shareRevision = { 'X-InfoGym-Catalog-Revision': '2' };
     assert.equal((await request(server.origin, '/api/sync/catalog/my-catalog', upgradedAlice.cookie, 'PUT',
@@ -205,8 +208,15 @@ test('social privacy and follows survive an existing-database upgrade', async ()
     assert.equal((await request(server.origin, '/api/sync/catalog/my-catalog', upgradedAlice.cookie, 'PUT',
       { entity: syncedCatalog, previous: changedCatalog }, shareRevision)).status, 204);
     assert.equal((await request(server.origin, '/api/catalog-shares/', upgradedAlice.cookie, 'POST', catalog)).status, 200);
+    catalog.exercises[0].imageDataUrl = 'data:image/gif;base64,ZmFrZQ==';
+    assert.equal((await request(server.origin, '/api/catalog-shares/', bob.cookie, 'POST', catalog)).status, 400);
     catalog.exercises[0].imageDataUrl = 'data:image/png;base64,ZmFrZQ==';
     assert.equal((await request(server.origin, '/api/catalog-shares/', bob.cookie, 'POST', catalog)).status, 400);
+    const adductorCatalog = structuredClone(catalog);
+    delete adductorCatalog.exercises[0].imageDataUrl;
+    adductorCatalog.exercises[0].name = 'Cadeira adutora';
+    adductorCatalog.exercises[0].muscleGroups = ['adductors'];
+    assert.equal((await request(server.origin, '/api/catalog-shares/', bob.cookie, 'POST', adductorCatalog)).status, 200);
 
     const catalogRevision = { 'X-InfoGym-Catalog-Revision': '2' };
     const catalogBase = {

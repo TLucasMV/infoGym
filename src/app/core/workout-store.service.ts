@@ -17,9 +17,11 @@ import {
   legacyExercises, legacyTrainingGroups, seedExercises, seedTrainingGroups
 } from './seed-data';
 import { ImportedExercise } from './catalog-import';
+import { essencialExercises, essencialGroups } from './frango-essencial';
 
 const legacyExerciseIds = new Set(legacyExercises.map((exercise) => exercise.id));
 export const defaultCatalogId = 'catalog-bora-frango';
+export const essencialCatalogId = 'catalog-frango-essencial';
 
 function createId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
@@ -74,7 +76,7 @@ export class WorkoutStore {
     }
 
     const db = await getDatabase();
-    const transaction = db.transaction(['exercises', 'trainingGroups', 'catalogs', 'gyms'], 'readwrite');
+    const transaction = db.transaction(['exercises', 'trainingGroups', 'catalogs', 'gyms', 'metadata'], 'readwrite');
     for (const exercise of seedExercises) {
       const existing = await transaction.objectStore('exercises').get(exercise.id);
       if (!existing) {
@@ -102,6 +104,26 @@ export class WorkoutStore {
         order: 0,
         createdAt: new Date().toISOString()
       });
+    }
+    if (!await transaction.objectStore('metadata').get('frango-essencial-seeded')) {
+      for (const exercise of essencialExercises) {
+        if (!await transaction.objectStore('exercises').get(exercise.id)) {
+          await transaction.objectStore('exercises').put(exercise);
+        }
+      }
+      for (const group of essencialGroups) {
+        if (!await transaction.objectStore('trainingGroups').get(group.id)) {
+          await transaction.objectStore('trainingGroups').put(group);
+        }
+      }
+      if (!await transaction.objectStore('catalogs').get(essencialCatalogId)) {
+        await transaction.objectStore('catalogs').put({
+          id: essencialCatalogId, name: 'Frango Essencial', gymNames: [],
+          exerciseIds: essencialExercises.map(exercise => exercise.id),
+          order: 1, createdAt: '2025-01-01T00:00:00.000Z'
+        });
+      }
+      await transaction.objectStore('metadata').put({ key: 'frango-essencial-seeded', pending: false });
     }
     await transaction.done;
 

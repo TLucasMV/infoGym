@@ -7,6 +7,12 @@
   min-height: 100dvh;
 }
 
+.media-credit {
+  margin: 2rem 0 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
 .topbar {
   position: sticky;
   z-index: 20;

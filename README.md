@@ -17,6 +17,8 @@ when the phone reconnects.
 - Review detailed set data from older workouts
 - Newly added workout exercises retain a snapshot of their details for history and recommendations
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
+- Search ExerciseDB GIFs when creating an exercise or reviewing an imported spreadsheet; choose one matching result
+- Use the editable Frango Essencial starter catalog with the exercises from the provided spreadsheet
 - Merge two catalogs into an independent editable copy, choosing exercises from each source
 - Publish a catalog and share its link; followers receive updates, while copies are independently editable
 - When a catalog is unpublished, followers keep its last version as an editable copy
@@ -76,6 +78,8 @@ mode.
 ## Data behavior
 
 - The device database is created as `infogym-offline`.
+- Frango Essencial is added once per device alongside existing catalogs; later edits are
+  not replaced when the app restarts.
 - Every local change is recorded in a persistent sync queue.
 - Unsigned users can log everything locally with no internet.
 - Images are stored as blobs until they can be uploaded.
@@ -96,6 +100,21 @@ mode.
 - Spreadsheet imports accept up to 500 exercises and 5 MB compressed, with at most
   20 MB of expanded data and 10 MB per archive entry. The importer validates and
   rebuilds the archive before reading it.
+- GIF search suggests English terms from a built-in Brazilian Portuguese exercise dictionary.
+  Unrecognized names are left unchanged and the search can always be edited. The search
+  term is sent to AscendAPI's ExerciseDB, whose fuzzy matches are filtered and ranked locally
+  using known equipment and movement details. If no relevant results are found, one broader
+  search may be made; review
+  the up to four results carefully before choosing one. Search needs an internet
+  connection; a selected GIF (up to 1 MB) is saved with the exercise for offline use,
+  synchronization, and catalog sharing. Catalog publications are limited to 8 MB total.
+  The server limits searches to 30 and GIF requests to 120 per minute per instance and
+  respects upstream `Retry-After` (or waits one minute if absent) without automatic retries. These limits do not guarantee
+  compliance with AscendAPI's undisclosed quotas across multiple server instances.
+  GIFs are credited to [AscendAPI](https://ascendapi.com). The free service is restricted
+  to non-commercial, non-SaaS use; persistent storage and sharing require separate
+  permission. See the [API terms](https://oss.exercisedb.dev/docs) and
+  [caching policy](https://docs.ascendapi.com/guides/caching).
 - Exercise edits use revision checks. Conflicting edits and older pending changes without a
   known prior version stop synchronization rather than silently overwrite workout history.
   Settings offers to preserve the account version and save the device version as another

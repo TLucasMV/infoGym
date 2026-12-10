@@ -11,7 +11,7 @@ public static class CatalogEndpoints
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly HashSet<string> Muscles =
         ["chest", "upper-back", "lower-back", "shoulders", "biceps", "triceps", "forearms",
-         "core", "quadriceps", "hamstrings", "glutes", "calves"];
+         "core", "quadriceps", "hamstrings", "adductors", "glutes", "calves"];
 
     public sealed record CatalogContent(CatalogData Catalog, List<ExerciseData> Exercises, List<GroupData> Groups);
     public sealed record CatalogData(string Id, string Name, List<string> GymNames, List<string> ExerciseIds);
@@ -216,7 +216,7 @@ public static class CatalogEndpoints
         foreach (var exercise in content.Exercises)
         {
             if (!ValidText(exercise.Name, 150) || exercise.MuscleGroups is null ||
-                exercise.MuscleGroups.Count is < 1 or > 12 || exercise.MuscleGroups.Any(muscle => !Muscles.Contains(muscle)) ||
+                exercise.MuscleGroups.Count is < 1 or > 13 || exercise.MuscleGroups.Any(muscle => !Muscles.Contains(muscle)) ||
                 exercise.Movement is not ("push" or "pull" or "legs" or "core") ||
                 exercise.Equipment?.Length > 150 ||
                 exercise.EquipmentCategory is not (null or "machine" or "free" or "bodyweight") ||
@@ -234,12 +234,14 @@ public static class CatalogEndpoints
         if (image is null) return true;
         var prefix = image.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal) ? "data:image/jpeg;base64," :
             image.StartsWith("data:image/png;base64,", StringComparison.Ordinal) ? "data:image/png;base64," :
-            image.StartsWith("data:image/webp;base64,", StringComparison.Ordinal) ? "data:image/webp;base64," : null;
+            image.StartsWith("data:image/webp;base64,", StringComparison.Ordinal) ? "data:image/webp;base64," :
+            image.StartsWith("data:image/gif;base64,", StringComparison.Ordinal) ? "data:image/gif;base64," : null;
         if (prefix is null || image.Length > 1_398_126 + prefix.Length) return false;
         var buffer = new byte[(image.Length - prefix.Length) * 3 / 4 + 3];
         if (!Convert.TryFromBase64Chars(image.AsSpan(prefix.Length), buffer, out var length) || length > 1024 * 1024)
             return false;
-        return prefix.Contains("jpeg") ? length >= 3 && buffer[0] == 0xff && buffer[1] == 0xd8 && buffer[2] == 0xff :
+        return prefix.Contains("gif") ? length >= 6 && (buffer.AsSpan(0, 6).SequenceEqual("GIF87a"u8) || buffer.AsSpan(0, 6).SequenceEqual("GIF89a"u8)) :
+            prefix.Contains("jpeg") ? length >= 3 && buffer[0] == 0xff && buffer[1] == 0xd8 && buffer[2] == 0xff :
             prefix.Contains("png") ? length >= 8 && buffer.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) :
             length >= 12 && buffer.AsSpan(0, 4).SequenceEqual("RIFF"u8) && buffer.AsSpan(8, 4).SequenceEqual("WEBP"u8);
     }

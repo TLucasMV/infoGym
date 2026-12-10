@@ -82,11 +82,12 @@
       </label>
       <label>
         Imagem do exercício (opcional)
-        <input type="file" accept="image/jpeg,image/png,image/webp" (change)="selectImage($event)" />
+        <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="gifWorking()" (change)="selectImage($event)" />
       </label>
+      <app-exercise-gif-picker [exerciseName]="name()" (selected)="imageDataUrl.set($event)" (workingChange)="gifWorking.set($event)" />
       @if (imageDataUrl()) {
         <img class="exercise-image" [src]="imageDataUrl()" alt="Imagem selecionada para o exercício" />
-        <button class="secondary compact" type="button" (click)="imageDataUrl.set(undefined)">Remover imagem</button>
+        <button class="secondary compact" type="button" [disabled]="gifWorking()" (click)="imageDataUrl.set(undefined)">Remover imagem</button>
       }
       <div class="two-columns">
         <label>
@@ -159,7 +160,7 @@
       }
       <div class="form-actions">
         <button class="secondary" (click)="adding.set(false)">Cancelar</button>
-        <button class="primary" [disabled]="!!busyMessage()" (click)="saveExercise()">Salvar exercício</button>
+        <button class="primary" [disabled]="!!busyMessage() || gifWorking()" (click)="saveExercise()">Salvar exercício</button>
       </div>
     </section>
   }

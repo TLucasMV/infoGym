@@ -21,6 +21,7 @@ export function muscleLabel(muscle: MuscleGroup | string): string {
     core: 'abdômen',
     quadriceps: 'quadríceps',
     hamstrings: 'posteriores',
+    adductors: 'adutores',
     glutes: 'glúteos',
     calves: 'panturrilhas'
   };

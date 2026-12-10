@@ -7,10 +7,11 @@ import { equipmentCategoryLabel } from '../../core/labels';
 import { previousCatalogExerciseId } from '../../core/exercise-catalog';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { LoadingIndicator } from '../../shared/loading-indicator';
+import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
 
 @Component({
   selector: 'app-workout',
-  imports: [CommonModule, FormsModule, RouterLink, LoadingIndicator],
+  imports: [CommonModule, FormsModule, RouterLink, LoadingIndicator, ExerciseGifPicker],
   templateUrl: './workout.html',
   styleUrl: './workout.scss'
 })
@@ -44,6 +45,8 @@ export class WorkoutPage implements OnDestroy {
   private imageLoadVersion = 0;
   readonly creatingExercise = signal(false);
   readonly newExerciseName = signal('');
+  readonly newExerciseImage = signal<string | undefined>(undefined);
+  readonly gifWorking = signal(false);
   readonly newExerciseRegion = signal('');
   readonly newExerciseGroup = signal('');
   readonly newExerciseEquipment = signal('');
@@ -210,13 +213,14 @@ export class WorkoutPage implements OnDestroy {
       return;
     }
     this.creatingExercise.set(true);
+    this.newExerciseImage.set(undefined);
     this.quickError.set('');
     this.newExerciseGroup.set(this.localWorkout()?.trainingGroupIds?.[0] ?? '');
     this.newExerciseRegion.set('');
   }
 
   async createExerciseInWorkout(): Promise<void> {
-    if (!this.entriesComplete()) {
+    if (!this.entriesComplete() || this.gifWorking()) {
       return;
     }
     this.quickError.set('');
@@ -235,7 +239,8 @@ export class WorkoutPage implements OnDestroy {
         [group.id],
         [this.newExerciseRegion()],
         this.newExerciseEquipmentCategory() || undefined,
-        this.localWorkout()?.catalogId
+        this.localWorkout()?.catalogId,
+        this.newExerciseImage()
       );
     } catch (error) {
       console.error('Não foi possível criar o exercício.', error);
@@ -243,6 +248,7 @@ export class WorkoutPage implements OnDestroy {
       return;
     }
     this.newExerciseName.set('');
+    this.newExerciseImage.set(undefined);
     this.newExerciseRegion.set('');
     this.newExerciseEquipment.set('');
     this.newExerciseEquipmentCategory.set('');

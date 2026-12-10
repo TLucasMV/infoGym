@@ -6,10 +6,11 @@ import { Exercise, MuscleGroup, muscleGroups } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { equipmentCategoryLabel, muscleLabel } from '../../core/labels';
 import { LoadingIndicator } from '../../shared/loading-indicator';
+import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
 
 @Component({
   selector: 'app-library',
-  imports: [CommonModule, FormsModule, RouterLink, LoadingIndicator],
+  imports: [CommonModule, FormsModule, RouterLink, LoadingIndicator, ExerciseGifPicker],
   templateUrl: './library.html',
   styleUrl: './library.scss'
 })
@@ -34,6 +35,7 @@ export class LibraryPage {
   readonly equipment = signal('');
   readonly equipmentCategory = signal<Exercise['equipmentCategory'] | ''>('');
   readonly imageDataUrl = signal<string | undefined>(undefined);
+  readonly gifWorking = signal(false);
   readonly equipmentLabel = equipmentCategoryLabel;
   readonly selectedMuscles = signal<Set<MuscleGroup>>(new Set());
   readonly selectedTrainingGroup = signal('');
@@ -142,7 +144,7 @@ export class LibraryPage {
   }
 
   async saveExercise(): Promise<void> {
-    if (this.busyMessage()) return;
+    if (this.busyMessage() || this.gifWorking()) return;
     this.error.set('');
     if (
       !this.name().trim() ||

@@ -8,10 +8,11 @@ import { CatalogShareService } from '../../core/catalog-share.service';
 import { SyncService } from '../../core/sync.service';
 import { equipmentCategoryLabel } from '../../core/labels';
 import { LoadingIndicator } from '../../shared/loading-indicator';
+import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
 
 @Component({
   selector: 'app-catalogs',
-  imports: [FormsModule, RouterLink, LoadingIndicator],
+  imports: [FormsModule, RouterLink, LoadingIndicator, ExerciseGifPicker],
   templateUrl: './catalogs.html',
   styleUrl: './catalogs.scss'
 })
@@ -28,6 +29,8 @@ export class CatalogsPage {
   readonly busyMessage = signal('Salvando catálogo...');
   readonly duplicate = signal<ExerciseCatalog | null>(null);
   readonly imported = signal<{ exercise: ImportedExercise; selected: boolean }[]>([]);
+  readonly gifIndex = signal<number | null>(null);
+  readonly gifWorking = signal(false);
   readonly unpublishing = signal<string | null>(null);
   readonly equipmentLabel = equipmentCategoryLabel;
   readonly merging = signal(false);
@@ -42,6 +45,7 @@ export class CatalogsPage {
     this.gyms.set('');
     this.error.set('');
     this.imported.set([]);
+    this.gifIndex.set(null);
     this.creating.set(true);
   }
 
@@ -118,7 +122,7 @@ export class CatalogsPage {
   }
 
   async save(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || this.gifWorking()) return;
     if (!this.name().trim()) {
       this.error.set('Informe o nome do catálogo.');
       return;
@@ -191,6 +195,12 @@ export class CatalogsPage {
 
   toggleImported(index: number, selected: boolean): void {
     this.imported.update(rows => rows.map((row, i) => i === index ? { ...row, selected } : row));
+    if (!selected && this.gifIndex() === index) this.gifIndex.set(null);
+  }
+
+  setImportedGif(index: number, image: string | undefined): void {
+    this.imported.update(rows => rows.map((row, i) =>
+      i === index ? { ...row, exercise: { ...row.exercise, imageDataUrl: image } } : row));
   }
 
   async move(catalog: ExerciseCatalog, offset: number): Promise<void> {
