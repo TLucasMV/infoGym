@@ -17,7 +17,7 @@ import {
   legacyExercises, legacyTrainingGroups, seedExercises, seedTrainingGroups
 } from './seed-data';
 import { ImportedExercise } from './catalog-import';
-import { essencialExercises, essencialGroups } from './frango-essencial';
+import { essencialExercises, essencialGroups, previousEssencialExercises } from './frango-essencial';
 
 const legacyExerciseIds = new Set(legacyExercises.map((exercise) => exercise.id));
 export const defaultCatalogId = 'catalog-bora-frango';
@@ -129,6 +129,7 @@ export class WorkoutStore {
     }
     await transaction.done;
     await this.migrateEssentialAnimations('frango-essencial-animations-v2');
+    await this.migrateEssentialGroups('frango-essencial-groups-v2');
 
     await this.refresh();
     this.ready.set(true);
@@ -146,6 +147,94 @@ export class WorkoutStore {
     await this.migrateEssentialImages(marker, essencialAnimations, essencialOpenAnimations);
   }
 
+  async migrateEssentialGroups(marker: string): Promise<void> {
+    const db = await getDatabase();
+    const tx = db.transaction(['catalogs', 'exercises', 'trainingGroups', 'workouts', 'syncQueue', 'metadata'], 'readwrite');
+    if (await tx.objectStore('metadata').get(marker)) {
+      await tx.done;
+      return;
+    }
+    const catalog = await tx.objectStore('catalogs').get(essencialCatalogId);
+    if (!catalog) {
+      await tx.done;
+      return;
+    }
+    const workouts = await tx.objectStore('workouts').getAll();
+    if (workouts.some(workout => workout.status === 'active' && workout.catalogId === essencialCatalogId &&
+      workout.trainingGroupIds?.some(id => id === 'frango-essencial-group-4' || id === 'frango-essencial-group-5'))) {
+      await tx.done;
+      return;
+    }
+    const updates = new Map<string, { before: Exercise; after: Exercise }>();
+    let pendingEdits = false;
+    for (const [index, original] of previousEssencialExercises.entries()) {
+      const desired = essencialExercises[index];
+      if (original.trainingGroupIds?.[0] === desired.trainingGroupIds?.[0] ||
+          !catalog.exerciseIds.includes(original.id)) continue;
+      const current = await tx.objectStore('exercises').get(original.id);
+      if (!current || JSON.stringify(current.trainingGroupIds) !== JSON.stringify(original.trainingGroupIds) ||
+          JSON.stringify(current.targetRegions) !== JSON.stringify(original.targetRegions)) continue;
+      const oldGroupId = original.trainingGroupIds![0];
+      const oldGroup = await tx.objectStore('trainingGroups').get(oldGroupId);
+      const oldName = oldGroupId === 'frango-essencial-group-4' ? 'Braços' : 'Pernas';
+      const oldRegions = [...new Set(previousEssencialExercises.filter(item =>
+        item.trainingGroupIds?.includes(oldGroupId)).flatMap(item => item.targetRegions ?? []))];
+      if (!oldGroup || oldGroup.name !== oldName || JSON.stringify(oldGroup.regions) !== JSON.stringify(oldRegions)) continue;
+      if (await tx.objectStore('syncQueue').get(`training-group:${oldGroupId}`)) {
+        pendingEdits = true;
+        continue;
+      }
+      if (await tx.objectStore('syncQueue').get(`exercise:${current.id}`)) {
+        pendingEdits = true;
+        continue;
+      }
+      const group = essencialGroups.find(item => item.id === desired.trainingGroupIds?.[0])!;
+      const existing = await tx.objectStore('trainingGroups').get(group.id);
+      if (existing && JSON.stringify(existing) !== JSON.stringify(group)) continue;
+      updates.set(current.id, { before: current, after: { ...current, trainingGroupIds: desired.trainingGroupIds } });
+    }
+    if (updates.size) {
+      const needed = new Set([...updates.values()].flatMap(update => update.after.trainingGroupIds ?? []));
+      for (const group of essencialGroups.filter(item => needed.has(item.id))) {
+        if (!await tx.objectStore('trainingGroups').get(group.id)) {
+          await tx.objectStore('trainingGroups').put(group);
+        }
+        if (!await tx.objectStore('syncQueue').get(`training-group:${group.id}`)) {
+          await tx.objectStore('syncQueue').put({
+            id: `training-group:${group.id}`, type: 'training-group', entityId: group.id,
+            createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(),
+            essentialGroupCreate: true
+          });
+        }
+      }
+      for (const workout of workouts) {
+        let changed = false;
+        const exercises = workout.exercises.map(entry => {
+          const current = updates.get(entry.exerciseId)?.before;
+          if (!current || entry.exerciseSnapshot) return entry;
+          changed = true;
+          return { ...entry, exerciseSnapshot: structuredClone(current) };
+        });
+        if (changed) {
+          await tx.objectStore('workouts').put({ ...workout, exercises });
+          await tx.objectStore('syncQueue').put({
+            id: `workout:${workout.id}`, type: 'workout', entityId: workout.id,
+            createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID()
+          });
+        }
+      }
+      for (const { before, after } of updates.values()) {
+        await tx.objectStore('exercises').put(after);
+        await tx.objectStore('syncQueue').put({
+          id: `exercise:${before.id}`, type: 'exercise', entityId: before.id,
+          createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(), previousExercise: before
+        });
+      }
+    }
+    if (!pendingEdits) await tx.objectStore('metadata').put({ key: marker, pending: false });
+    await tx.done;
+  }
+
   private async migrateEssentialImages(
     marker: string, images: Record<string, string>, previousImages: Record<string, string> = {}
   ): Promise<void> {
@@ -156,7 +245,7 @@ export class WorkoutStore {
       const comparable = (exercise: Exercise) =>
         JSON.stringify(Object.entries(exercise).sort(([a], [b]) => a.localeCompare(b)));
       const updates = new Map<string, Exercise>();
-      for (const original of essencialExercises) {
+      for (const [index, original] of essencialExercises.entries()) {
         const image = images[original.id];
         if (!image || !catalog?.exerciseIds.includes(original.id)) continue;
         const current = await transaction.objectStore('exercises').get(original.id);
@@ -165,7 +254,8 @@ export class WorkoutStore {
         const { imageDataUrl, ...details } = current;
         const unchangedImage = !Object.prototype.hasOwnProperty.call(current, 'imageDataUrl') ||
           (!!imageDataUrl && imageDataUrl === previousImages[current.id]);
-        if (unchangedImage && comparable(details) === comparable(original)) {
+        if (unchangedImage && (comparable(details) === comparable(original) ||
+            comparable(details) === comparable(previousEssencialExercises[index]))) {
           updates.set(current.id, current);
         }
       }
@@ -604,13 +694,32 @@ export class WorkoutStore {
 
   async importCatalog(name: string, gymNames: string[], rows: ImportedExercise[]): Promise<ExerciseCatalog> {
     if (!name.trim() || !rows.length) throw new Error('Informe o nome e selecione pelo menos um exercício.');
-    const exercises: Exercise[] = rows.map(row => ({ ...row, id: createId('exercise') }));
+    const groups = [...new Map(rows.flatMap(row => row.importGroup ? [[row.importGroup.id, row.importGroup] as const] : [])).values()]
+      .map(group => ({
+        ...group,
+        regions: group.regions.filter(region => rows.some(row =>
+          row.trainingGroupIds?.includes(group.id) && row.targetRegions?.includes(region)))
+      }));
+    const exercises: Exercise[] = rows.map(({ importGroup, ...row }) => ({ ...row, id: createId('exercise') }));
     const catalog: ExerciseCatalog = {
       id: createId('catalog'), name: name.trim(), gymNames: gymNames.map(item => item.trim()).filter(Boolean),
       exerciseIds: exercises.map(item => item.id), order: this.catalogs().length, createdAt: new Date().toISOString()
     };
     const db = await getDatabase();
-    const tx = db.transaction(['catalogs', 'exercises', 'syncQueue'], 'readwrite');
+    const tx = db.transaction(['catalogs', 'exercises', 'trainingGroups', 'syncQueue'], 'readwrite');
+    for (const group of groups) {
+      if (await tx.objectStore('trainingGroups').get(group.id)) {
+        await tx.done;
+        throw new Error('O grupo importado já existe. Importe a planilha novamente.');
+      }
+    }
+    for (const group of groups) {
+      await tx.objectStore('trainingGroups').put(group);
+      await tx.objectStore('syncQueue').put({
+        id: `training-group:${group.id}`, type: 'training-group', entityId: group.id,
+        createdAt: catalog.createdAt, attempts: 0, changeId: crypto.randomUUID()
+      });
+    }
     for (const exercise of exercises) {
       await tx.objectStore('exercises').put(exercise);
       await tx.objectStore('syncQueue').put({

@@ -58,6 +58,10 @@ public static class SyncEndpoints
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var record = await db.SyncRecords.FindAsync([userId, kind, entityId], cancellationToken);
             var payload = JsonNode.Parse(document.RootElement.GetRawText())!.AsObject();
+            if (kind == "training-group" && request.Headers["X-InfoGym-Training-Group-Create"] == "1" &&
+                record is not null &&
+                (record.Deleted || !JsonNode.DeepEquals(JsonNode.Parse(record.Json), payload)))
+                return Results.Conflict(new { error = "Training group changed on another device." });
             if (kind == "workout")
             {
                 if (record is { Deleted: true } &&

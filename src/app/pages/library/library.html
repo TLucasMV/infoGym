@@ -93,6 +93,7 @@
         <label>
           Movimento
           <select [ngModel]="movement()" (ngModelChange)="movement.set($event)">
+            <option value="unclassified">Sem classificação</option>
             <option value="push">Empurrar</option>
             <option value="pull">Puxar</option>
             <option value="legs">Pernas</option>

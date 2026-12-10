@@ -176,17 +176,29 @@
     }
 
     @if (localWorkout()!.kind !== 'cardio') {
-    @for (entry of localWorkout()!.exercises; track entry.id; let exerciseIndex = $index) {
+    @for (section of exerciseSections(); track section.id) {
+    <section class="exercise-section" [attr.aria-label]="section.name">
+      <h2 class="exercise-section-title">{{ section.name }}</h2>
+    @for (item of section.entries; track item.entry.id) {
+      @let entry = item.entry;
       <article class="exercise-card panel">
         <div class="exercise-title">
-          <span class="exercise-index">{{ exerciseIndex + 1 }}</span>
-          <div>
-            <h2>{{ store.workoutExerciseName(entry) }}</h2>
+          <span class="exercise-index">{{ item.index + 1 }}</span>
+          <button type="button" class="exercise-toggle" [attr.aria-expanded]="expandedEntryId() === entry.id"
+            (click)="expandedEntryId.set(expandedEntryId() === entry.id ? null : entry.id)">
+          <span>
+            <strong>{{ store.workoutExerciseName(entry) }}</strong>
             <small>{{ exerciseHistory(entry.exerciseId) }}</small>
-          </div>
+            @if (expandedEntryId() !== entry.id && entry.seriesCount != null && entry.maxWeight != null) {
+              <small>{{ entry.seriesCount }} séries · {{ entry.maxWeight }} kg</small>
+            }
+          </span>
+          <span aria-hidden="true">{{ expandedEntryId() === entry.id ? '−' : '+' }}</span>
+          </button>
           <button class="icon-button danger" aria-label="Remover exercício" (click)="removeExercise(entry)">×</button>
         </div>
 
+        @if (expandedEntryId() === entry.id) {
         @if (store.workoutExercise(entry); as exercise) {
           @if (exercise.imageDataUrl) {
             <img class="exercise-illustration" [src]="exercise.imageDataUrl" alt="" />
@@ -231,7 +243,10 @@
             (change)="queueSave()"
           ></textarea>
         </label>
+        }
       </article>
+    }
+    </section>
     }
 
     @if (entryError()) {

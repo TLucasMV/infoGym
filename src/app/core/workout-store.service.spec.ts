@@ -2,6 +2,38 @@ import { defaultCatalogId, WorkoutStore } from './workout-store.service';
 import { Exercise, isExerciseRecorded, TrainingGroup, Workout } from './models';
 import { getDatabase } from './database';
 
+describe('WorkoutStore catalog import', () => {
+  it('saves only selected imported group regions and queues the group for sync', async () => {
+    const store = new WorkoutStore();
+    const db = await getDatabase();
+    const group: TrainingGroup = {
+      id: `test-import-${crypto.randomUUID()}`, name: 'Novo grupo',
+      regions: ['Região A', 'Região B'], createdAt: '2025-01-01', custom: true
+    };
+    const catalog = await store.importCatalog('Teste', [], [{
+      name: 'Exercício novo', trainingGroupIds: [group.id], targetRegions: ['Região A'],
+      muscleGroups: [], movement: 'unclassified', importGroup: group
+    }]);
+    try {
+      expect((await db.get('trainingGroups', group.id))?.regions).toEqual(['Região A']);
+      expect((await db.get('syncQueue', `training-group:${group.id}`))?.type).toBe('training-group');
+      const exercise = await db.get('exercises', catalog.exerciseIds[0]);
+      expect(exercise?.trainingGroupIds).toEqual([group.id]);
+      expect(exercise?.movement).toBe('unclassified');
+      expect(exercise && 'importGroup' in exercise).toBeFalse();
+    } finally {
+      await db.delete('trainingGroups', group.id);
+      await db.delete('syncQueue', `training-group:${group.id}`);
+      for (const id of catalog.exerciseIds) {
+        await db.delete('exercises', id);
+        await db.delete('syncQueue', `exercise:${id}`);
+      }
+      await db.delete('catalogs', catalog.id);
+      await db.delete('syncQueue', `catalog:${catalog.id}`);
+    }
+  });
+});
+
 describe('WorkoutStore recommendations', () => {
   const biceps: TrainingGroup = {
     id: 'test-biceps',

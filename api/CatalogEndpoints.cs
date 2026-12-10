@@ -233,8 +233,9 @@ public static class CatalogEndpoints
         foreach (var exercise in content.Exercises)
         {
             if (!ValidText(exercise.Name, 150) || exercise.MuscleGroups is null ||
-                exercise.MuscleGroups.Count is < 1 or > 13 || exercise.MuscleGroups.Any(muscle => !Muscles.Contains(muscle)) ||
-                exercise.Movement is not ("push" or "pull" or "legs" or "core") ||
+                exercise.MuscleGroups.Count > 13 || exercise.MuscleGroups.Any(muscle => !Muscles.Contains(muscle)) ||
+                exercise.Movement is not ("push" or "pull" or "legs" or "core" or "unclassified") ||
+                (exercise.MuscleGroups.Count == 0) != (exercise.Movement == "unclassified") ||
                 exercise.Equipment?.Length > 150 ||
                 exercise.EquipmentCategory is not (null or "machine" or "free" or "bodyweight") ||
                 exercise.TrainingGroupIds?.Count > 20 || exercise.TargetRegions?.Count > 100 ||

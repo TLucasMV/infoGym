@@ -54,6 +54,7 @@ export class WorkoutPage implements OnDestroy {
   readonly equipmentLabel = equipmentCategoryLabel;
   readonly quickError = signal('');
   readonly entryError = signal('');
+  readonly expandedEntryId = signal<string | null>(null);
   readonly startError = signal('');
   private initializedSelection = false;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +92,17 @@ export class WorkoutPage implements OnDestroy {
   readonly recordedExercises = computed(() =>
     (this.localWorkout()?.exercises ?? []).filter(isExerciseRecorded).length
   );
+  readonly exerciseSections = computed(() => {
+    const sections = new Map<string, { id: string; name: string; entries: { entry: WorkoutExercise; index: number }[] }>();
+    for (const [index, entry] of (this.localWorkout()?.exercises ?? []).entries()) {
+      const exercise = this.store.workoutExercise(entry);
+      const group = exercise?.trainingGroupIds?.map(id => this.store.trainingGroup(id)).find(Boolean);
+      const id = group?.id ?? '';
+      if (!sections.has(id)) sections.set(id, { id, name: group?.name ?? 'Sem grupo', entries: [] });
+      sections.get(id)!.entries.push({ entry, index });
+    }
+    return [...sections.values()];
+  });
   readonly missing = computed(() => {
     const workout = this.localWorkout();
     return workout ? this.store.missingWorkoutRegions(workout) : [];
@@ -118,6 +130,7 @@ export class WorkoutPage implements OnDestroy {
           }
         }
         this.localWorkout.set(restored);
+        this.expandedEntryId.set(restored.exercises.at(-1)?.id ?? null);
         this.selectedCatalog.set(active.catalogId ?? '');
         this.selectedTrainingGroups.set(new Set(active.trainingGroupIds ?? []));
         void this.loadImages(active.id);
@@ -263,6 +276,7 @@ export class WorkoutPage implements OnDestroy {
     }
     const updated = this.store.addWorkoutExercise(workout, exerciseId);
     this.localWorkout.set(updated);
+    this.expandedEntryId.set(updated.exercises.at(-1)?.id ?? null);
     this.showExercisePicker.set(false);
     this.exerciseQuery.set('');
     await this.commit();
@@ -281,6 +295,7 @@ export class WorkoutPage implements OnDestroy {
         ? { ...workout, exercises: workout.exercises.filter((item) => item.id !== entry.id) }
         : workout
     );
+    if (this.expandedEntryId() === entry.id) this.expandedEntryId.set(null);
     this.entryError.set('');
     this.queueSave();
   }
@@ -404,6 +419,7 @@ export class WorkoutPage implements OnDestroy {
       return true;
     }
     this.entryError.set(`Preencha séries e carga máxima de ${this.store.workoutExerciseName(invalid)} ou remova o exercício.`);
+    this.expandedEntryId.set(invalid.id);
     return false;
   }
 
@@ -431,10 +447,10 @@ export class WorkoutPage implements OnDestroy {
       'group-abs': ['core'] as const,
       'group-glutes': ['glutes'] as const
     };
-    return [...(mappings[groupId as keyof typeof mappings] ?? (['core'] as const))];
+    return [...(mappings[groupId as keyof typeof mappings] ?? [])];
   }
 
-  private movementForGroup(groupId: string): 'push' | 'pull' | 'legs' | 'core' {
+  private movementForGroup(groupId: string): Exercise['movement'] {
     const example = this.store.exercises().find((exercise) =>
       exercise.trainingGroupIds?.includes(groupId) &&
       exercise.targetRegions?.includes(this.newExerciseRegion())
@@ -451,7 +467,8 @@ export class WorkoutPage implements OnDestroy {
     if (['group-chest', 'group-triceps', 'group-shoulders'].includes(groupId)) {
       return 'push';
     }
-    return 'pull';
+    if (['group-biceps', 'group-back', 'group-forearms', 'group-trapezius'].includes(groupId)) return 'pull';
+    return 'unclassified';
   }
 
   private async loadImages(workoutId: string): Promise<void> {

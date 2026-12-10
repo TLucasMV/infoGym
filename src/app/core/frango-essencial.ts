@@ -61,18 +61,40 @@ const rows: Row[] = [
 
 const createdAt = '2025-01-01T00:00:00.000Z';
 const groupNames = [...new Set(rows.map(row => row[1]))];
-const groupId = (name: string) => `frango-essencial-group-${groupNames.indexOf(name) + 1}`;
+const previousGroupId = (name: string) => `frango-essencial-group-${groupNames.indexOf(name) + 1}`;
 
-export const essencialGroups: TrainingGroup[] = groupNames.map(name => ({
-  id: groupId(name), name,
-  regions: [...new Set(rows.filter(row => row[1] === name).map(row => row[2]))],
-  createdAt, custom: true
+export const previousEssencialExercises: Exercise[] = rows.map(([name, group, region, equipment, equipmentCategory, muscleGroups, movement], index) => ({
+  id: `frango-essencial-exercise-${index + 1}`,
+  name, trainingGroupIds: [previousGroupId(group)], targetRegions: [region],
+  equipment, equipmentCategory, muscleGroups, movement, custom: true
 }));
 
-export const essencialExercises: Exercise[] = rows.map(([name, group, region, equipment, equipmentCategory, muscleGroups, movement], index) => ({
-  id: `frango-essencial-exercise-${index + 1}`,
-  name, trainingGroupIds: [groupId(group)], targetRegions: [region],
-  equipment, equipmentCategory, muscleGroups, movement, custom: true
+// Existing group IDs 1–5 must remain reserved for historical workouts.
+const groups = [
+  ['1', 'Peito'], ['2', 'Costas'], ['3', 'Ombros'], ['6', 'Bíceps'],
+  ['7', 'Tríceps'], ['8', 'Antebraço'], ['9', 'Quadríceps'],
+  ['10', 'Posteriores da coxa'], ['11', 'Panturrilhas'], ['12', 'Glúteos'], ['13', 'Adutores']
+] as const;
+
+const updatedGroupId = (index: number): string => {
+  const number = index + 1;
+  const id = number <= 7 ? '1' : number <= 13 ? '2' : number <= 19 ? '3' :
+    number <= 23 ? '6' : number <= 29 ? '7' : number <= 34 ? '8' :
+    number <= 38 ? '9' : number <= 42 ? '10' : number <= 45 ? '11' :
+    number <= 48 ? '12' : '13';
+  return `frango-essencial-group-${id}`;
+};
+
+export const essencialExercises: Exercise[] = previousEssencialExercises.map((exercise, index) => ({
+  ...exercise, trainingGroupIds: [updatedGroupId(index)]
+}));
+
+export const essencialGroups: TrainingGroup[] = groups.map(([id, name]) => ({
+  id: `frango-essencial-group-${id}`, name,
+  regions: [...new Set(essencialExercises.filter(exercise =>
+    exercise.trainingGroupIds?.includes(`frango-essencial-group-${id}`)
+  ).flatMap(exercise => exercise.targetRegions ?? []))],
+  createdAt, custom: true
 }));
 
 export const essencialSearchTerms: [string, string][] = rows.map(row => [row[0], row[7]]);

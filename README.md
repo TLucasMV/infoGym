@@ -94,7 +94,14 @@ mode.
   catalog, exercise, and group records to avoid sending stale changes to followers.
 - Spreadsheet imports accept up to 500 exercises and 5 MB compressed, with at most
   20 MB of expanded data and 10 MB per archive entry. The importer validates and
-  rebuilds the archive before reading it.
+  rebuilds the archive before reading it. Spreadsheet group and region labels are
+  preserved; matching editable groups are reused, and other groups are created when
+  the catalog is saved. Exercises without an unambiguous exact-name muscle reference
+  remain unclassified and are excluded from muscle statistics until classified in
+  the library. Update all clients and the server before syncing or sharing these
+  exercises, since older versions do not recognize the unclassified movement.
+- Active strength workouts show exercise sections by group. Adding an exercise
+  collapses the previous entry; each entry can be reopened for editing.
 - Animation search suggests English terms from a built-in Brazilian Portuguese exercise dictionary.
   Unrecognized names are left unchanged and the search can always be edited. The default
   free source, [Open Exercise Figures](https://github.com/AbanoubAmir/open-exercise-figures),
@@ -121,6 +128,11 @@ mode.
   recognized previous bundled animations can upgrade to GIFs. Custom images, explicit image
   removals, modified exercises and pending edits are left alone. Updates use exercise revision
   checks and preserve workout snapshots.
+- Frango Essencial uses the updated spreadsheet's 11 groups. Existing unchanged arm and leg
+  assignments migrate to the more specific groups while keeping exercise IDs, images, and
+  old workout snapshots; customized group assignments are preserved. The change waits for
+  an active Frango Essencial workout using the old groups to finish. Old group records remain
+  available for past workouts, and sync stops rather than overwriting a changed destination group.
 - Exercise edits use revision checks. Conflicting edits and older pending changes without a
   known prior version stop synchronization rather than silently overwrite workout history.
   Settings offers to preserve the account version and save the device version as another

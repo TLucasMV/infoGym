@@ -55,6 +55,57 @@ describe('SyncService concurrent edits', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it('downloads an exercise without a muscle classification', async () => {
+    const exercise = {
+      id: 'sync-race-test-exercise', name: 'Novo exercício',
+      muscleGroups: [], movement: 'unclassified' as const
+    };
+    spyOn(window, 'fetch').and.callFake(async input => {
+      if (String(input) === '/api/sync') return Response.json([
+        { kind: 'exercise', entityId: exercise.id, deleted: false, updatedAt: 'revision-1', payload: exercise }
+      ]);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    await sync.syncNow();
+    expect(sync.state()).toBe('synced');
+    expect(await (await getDatabase()).get('exercises', exercise.id)).toEqual(exercise);
+  });
+
+  it('sends migrated groups before exercises and stops if the account group was changed', async () => {
+    const db = await getDatabase();
+    const groupId = 'sync-essential-group-test';
+    const exerciseId = 'sync-race-test-exercise';
+    const group = { id: groupId, name: 'Bíceps', regions: ['Braquial'], createdAt: '2025-01-01' };
+    const exercise = { id: exerciseId, name: 'Rosca', muscleGroups: ['biceps' as const], movement: 'pull' as const };
+    const fetch = spyOn(window, 'fetch').and.callFake(async (input, init) => {
+      if (String(input).endsWith(`/training-group/${groupId}`)) {
+        expect((init?.headers as Record<string, string>)['X-InfoGym-Training-Group-Create']).toBe('1');
+        return new Response(null, { status: 409 });
+      }
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    try {
+      await db.put('trainingGroups', group);
+      await db.put('exercises', exercise);
+      await db.put('syncQueue', {
+        id: `training-group:${groupId}`, type: 'training-group', entityId: groupId,
+        createdAt: '', attempts: 0, essentialGroupCreate: true
+      });
+      await db.put('syncQueue', {
+        id: `exercise:${exerciseId}`, type: 'exercise', entityId: exerciseId,
+        createdAt: '', attempts: 0, previousExercise: exercise
+      });
+      await sync.syncNow();
+      expect(sync.state()).toBe('error');
+      expect(sync.error()).toContain('grupo do Frango Essencial');
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(await db.get('syncQueue', `exercise:${exerciseId}`)).toBeDefined();
+    } finally {
+      await db.delete('trainingGroups', groupId);
+      await db.delete('syncQueue', `training-group:${groupId}`);
+    }
+  });
+
   it('uploads a second edit made while the first upload is in flight', async () => {
     const workout: Workout = {
       id, gymId: '', kind: 'strength', startedAt: '2025-01-01T00:00:00.000Z',

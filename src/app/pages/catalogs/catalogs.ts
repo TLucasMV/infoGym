@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ExerciseCatalog } from '../../core/models';
@@ -29,6 +29,7 @@ export class CatalogsPage {
   readonly busyMessage = signal('Salvando catálogo...');
   readonly duplicate = signal<ExerciseCatalog | null>(null);
   readonly imported = signal<{ exercise: ImportedExercise; selected: boolean }[]>([]);
+  readonly hasUnclassified = computed(() => this.imported().some(row => row.selected && !row.exercise.muscleGroups.length));
   readonly gifIndex = signal<number | null>(null);
   readonly gifWorking = signal(false);
   readonly unpublishing = signal<string | null>(null);

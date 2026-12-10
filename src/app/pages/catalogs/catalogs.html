@@ -28,6 +28,9 @@
       @if (imported().length) {
         <h2>Revise os exercícios importados</h2>
         <p>Desmarque os que você não quer incluir. Busque um GIF por exercício agora ou adicione imagens depois.</p>
+        @if (hasUnclassified()) {
+          <p>Exercícios sem classificação muscular não entram nas estatísticas por músculo. Você pode classificá-los depois na biblioteca.</p>
+        }
         <div class="import-rows">
           @for (row of imported(); track $index; let index = $index) {
             <div>
@@ -35,6 +38,7 @@
               <input type="checkbox" [checked]="row.selected" (change)="toggleImported(index, $any($event.target).checked)" />
               <span><strong>{{ row.exercise.name }}</strong><small>{{ row.exercise.targetRegions?.join(' · ') }}</small></span>
             </label>
+            @if (!row.exercise.muscleGroups.length) { <small>Sem classificação muscular</small> }
             @if (row.selected) {
               @if (row.exercise.imageDataUrl) { <img class="merge-image" [src]="row.exercise.imageDataUrl" alt="GIF selecionado" /> }
               <button type="button" class="secondary" [disabled]="gifWorking()" (click)="gifIndex.set(gifIndex() === index ? null : index)">

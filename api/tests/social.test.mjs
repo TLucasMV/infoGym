@@ -227,6 +227,28 @@ test('social privacy and follows survive an existing-database upgrade', async ()
     adductorCatalog.exercises[0].name = 'Cadeira adutora';
     adductorCatalog.exercises[0].muscleGroups = ['adductors'];
     assert.equal((await request(server.origin, '/api/catalog-shares/', bob.cookie, 'POST', adductorCatalog)).status, 200);
+    const unclassifiedCatalog = structuredClone(adductorCatalog);
+    unclassifiedCatalog.catalog.id = 'unclassified-catalog';
+    unclassifiedCatalog.exercises[0].muscleGroups = [];
+    unclassifiedCatalog.exercises[0].movement = 'unclassified';
+    const unclassifiedShare = await request(server.origin, '/api/catalog-shares/', bob.cookie, 'POST', unclassifiedCatalog);
+    assert.equal(unclassifiedShare.status, 200);
+    const unclassifiedId = (await unclassifiedShare.json()).id;
+    const unclassifiedDownload = await (await request(server.origin, `/api/catalog-shares/${unclassifiedId}`, carol.cookie)).json();
+    assert.deepEqual(unclassifiedDownload.content.exercises[0].muscleGroups, []);
+    assert.equal(unclassifiedDownload.content.exercises[0].movement, 'unclassified');
+    unclassifiedCatalog.catalog.id = 'invalid-unclassified';
+    unclassifiedCatalog.exercises[0].movement = 'push';
+    assert.equal((await request(server.origin, '/api/catalog-shares/', bob.cookie, 'POST', unclassifiedCatalog)).status, 400);
+    const newGroup = { id: 'migration-test-group', name: 'Bíceps', regions: ['Braquial'], createdAt: '2025-01-01', custom: true };
+    const groupPath = '/api/sync/training-group/migration-test-group';
+    const createOnly = { 'X-InfoGym-Training-Group-Create': '1' };
+    assert.equal((await request(server.origin, groupPath, bob.cookie, 'PUT', newGroup, createOnly)).status, 204);
+    assert.equal((await request(server.origin, groupPath, bob.cookie, 'PUT', newGroup, createOnly)).status, 204);
+    assert.equal((await request(server.origin, groupPath, bob.cookie, 'PUT', { ...newGroup, name: 'Modificado' })).status, 204);
+    assert.equal((await request(server.origin, groupPath, bob.cookie, 'PUT', newGroup, createOnly)).status, 409);
+    assert.equal((await request(server.origin, groupPath, bob.cookie, 'DELETE')).status, 204);
+    assert.equal((await request(server.origin, groupPath, bob.cookie, 'PUT', newGroup, createOnly)).status, 409);
 
     const animationSource = await readFile(resolve('src\\app\\core\\frango-essencial-animations.ts'), 'utf8');
     const benchSource = await readFile(resolve('src\\app\\core\\frango-essencial-bench-gif.ts'), 'utf8');

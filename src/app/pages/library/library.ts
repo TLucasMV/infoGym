@@ -148,10 +148,13 @@ export class LibraryPage {
     this.error.set('');
     if (
       !this.name().trim() ||
-      this.selectedMuscles().size === 0 ||
       !this.selectedTrainingGroup()
     ) {
-      this.error.set('Adicione nome, grupo principal e pelo menos um músculo.');
+      this.error.set('Adicione nome e grupo principal.');
+      return;
+    }
+    if ((this.selectedMuscles().size === 0) !== (this.movement() === 'unclassified')) {
+      this.error.set('Selecione músculos e movimento, ou deixe ambos sem classificação.');
       return;
     }
     this.busyMessage.set('Salvando exercício...');

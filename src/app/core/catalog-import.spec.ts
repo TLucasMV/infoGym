@@ -29,7 +29,7 @@ describe('catalog spreadsheet', () => {
       .toEqual(['Peito superior', 'Peito médio']);
   });
 
-  it('reports invalid templates and unrecognized regions', async () => {
+  it('reports invalid templates and accepts new regions without inventing a classification', async () => {
     await expectAsync(readCatalogWorkbook(new File(['x'], 'arquivo.csv'), [group], examples))
       .toBeRejectedWithError('Envie uma planilha .xlsx de até 5 MB.');
     const module = await import('exceljs');
@@ -39,8 +39,40 @@ describe('catalog spreadsheet', () => {
     sheet.addRow(['Exercício', 'Grupo', 'Regiões', 'Equipamento', 'Tipo']);
     sheet.addRow(['Supino', 'Peito', 'Braquial', '', '']);
     const file = new File([await workbook.xlsx.writeBuffer()], 'treino.xlsx');
-    await expectAsync(readCatalogWorkbook(file, [group], examples))
-      .toBeRejectedWithError(/Linha 2: confira as regiões/);
+    const [entry] = await readCatalogWorkbook(file, [group], []);
+    expect(entry.targetRegions).toEqual(['Braquial']);
+    expect(entry.importGroup?.name).toBe('Peito');
+    expect(entry.muscleGroups).toEqual([]);
+    expect(entry.movement).toBe('unclassified');
+  });
+
+  it('reuses a matching group among duplicate names and classifies only unambiguous exercises', async () => {
+    const groups: TrainingGroup[] = [
+      { id: 'back-one', name: 'Costas', regions: ['Dorsal (largura)'], createdAt: '2025-01-01' },
+      { id: 'back-two', name: 'Costas', regions: ['Dorsal'], createdAt: '2025-01-01' }
+    ];
+    const known: Exercise = {
+      id: 'example-back', name: 'Puxada', trainingGroupIds: ['back-two'], targetRegions: ['Dorsal'],
+      muscleGroups: ['upper-back'], movement: 'pull'
+    };
+    const module = await import('exceljs');
+    const Workbook = module.Workbook ?? module.default.Workbook;
+    const workbook = new Workbook();
+    const sheet = workbook.addWorksheet('Exercícios');
+    sheet.addRow(['Exercício', 'Grupo', 'Regiões', 'Equipamento', 'Tipo']);
+    sheet.addRow(['Puxada', 'Costas', 'Dorsal', 'Polia', 'Máquina']);
+    sheet.addRow(['Exercício novo', 'Meu grupo', 'Minha região', '', '']);
+    const file = new File([await workbook.xlsx.writeBuffer()], 'treino.xlsx');
+    const rows = await readCatalogWorkbook(file, groups, [known]);
+    expect(rows[0].trainingGroupIds).toEqual(['back-two']);
+    expect(rows[0].muscleGroups).toEqual(['upper-back']);
+    expect(rows[1].importGroup?.regions).toEqual(['Minha região']);
+    expect(rows[1].movement).toBe('unclassified');
+    const ambiguous = await readCatalogWorkbook(file, groups, [
+      known, { ...known, id: 'other', muscleGroups: ['chest'], movement: 'push' }
+    ]);
+    expect(ambiguous[0].muscleGroups).toEqual([]);
+    expect(ambiguous[0].movement).toBe('unclassified');
   });
 
   it('rejects compressed spreadsheets whose expanded contents exceed the limit', async () => {

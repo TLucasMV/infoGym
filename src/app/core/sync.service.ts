@@ -59,7 +59,7 @@ function isExercise(value: Record<string, unknown>, id: string): value is Exerci
   return value['id'] === id && typeof value['name'] === 'string' &&
     strings(value['muscleGroups']) && value['muscleGroups'].every(group => muscleGroups.some(item => item === group)) &&
     (value['movement'] === 'push' || value['movement'] === 'pull' ||
-     value['movement'] === 'legs' || value['movement'] === 'core') &&
+     value['movement'] === 'legs' || value['movement'] === 'core' || value['movement'] === 'unclassified') &&
     (value['trainingGroupIds'] === undefined || strings(value['trainingGroupIds'])) &&
     (value['targetRegions'] === undefined || strings(value['targetRegions'])) &&
     optionalString(value['equipment']) && optionalString(value['imageDataUrl']) &&
@@ -238,6 +238,7 @@ export class SyncService {
       }
       let queue: SyncQueueItem[];
       while ((queue = await db.getAll('syncQueue')).length) {
+        queue.sort((a, b) => Number(!!b.essentialGroupCreate) - Number(!!a.essentialGroupCreate));
         for (const item of queue) {
           const uploadedRevision = await this.uploadItem(item);
           const transaction = db.transaction('syncQueue', 'readwrite');
@@ -253,6 +254,7 @@ export class SyncService {
 
       const remoteHasDefault = await this.downloadRemoteRecords();
       await this.store.migrateEssentialAnimations(`frango-essencial-animations-v2-user-${this.userId()}`);
+      await this.store.migrateEssentialGroups(`frango-essencial-groups-v2-user-${this.userId()}`);
       await this.store.snapshotLegacyWorkouts();
       await this.store.refresh();
       await this.store.migrateLegacyCatalog(legacyCatalog, remoteHasDefault);
@@ -296,7 +298,7 @@ export class SyncService {
       await this.requireOk(
         fetch(resource, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(this.imageMetadata(image))
         }),
         'sincronizar a imagem'
@@ -347,12 +349,18 @@ export class SyncService {
     }
     const response = await fetch(resource, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(item.essentialGroupCreate ? { 'X-InfoGym-Training-Group-Create': '1' } : {})
+      },
       body: JSON.stringify(entity)
     });
     if (item.type === 'workout' && response.status === 409) {
       await this.shares.refreshSubscriptions();
       if (!await db.get('workouts', item.entityId)) return undefined;
+    }
+    if (item.essentialGroupCreate && response.status === 409) {
+      throw new Error('Um grupo do Frango Essencial foi alterado em outro aparelho. A sincronização foi interrompida para proteger suas alterações.');
     }
     await this.requireOk(response, 'sincronizar');
     return undefined;

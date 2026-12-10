@@ -92,6 +92,25 @@ describe('WorkoutPage exercise entry', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('groups entries and collapses the previous exercise when adding another', async () => {
+    workout.exercises[0].maxWeight = 20;
+    store.trainingGroups.update(groups => [...groups,
+      { id: 'back', name: 'Costas', regions: ['Dorsal'], createdAt: '2025-01-01' }]);
+    store.exercises.update(exercises => [...exercises, {
+      id: 'row', name: 'Remada', trainingGroupIds: ['back'],
+      targetRegions: ['Dorsal'], muscleGroups: ['upper-back'], movement: 'pull'
+    }]);
+    page.expandedEntryId.set('entry');
+    spyOn(store, 'saveWorkout').and.resolveTo();
+    await page.addExercise('row');
+    const added = page.localWorkout()!.exercises[1];
+    expect(page.expandedEntryId()).toBe(added.id);
+    expect(page.exerciseSections().map(section => [section.name, section.entries.map(item => item.entry.id)]))
+      .toEqual([['Peito', ['entry']], ['Costas', [added.id]]]);
+    page.openExercisePicker();
+    expect(page.expandedEntryId()).toBe(added.id);
+  });
+
   it('shows the finish warning when a valid exercise leaves regions unworked', async () => {
     workout.exercises[0].maxWeight = 0;
     page.localWorkout.set({ ...workout });

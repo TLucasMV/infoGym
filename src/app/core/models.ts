@@ -50,7 +50,7 @@ export interface Exercise {
   trainingGroupIds?: string[];
   targetRegions?: string[];
   muscleGroups: MuscleGroup[];
-  movement: 'push' | 'pull' | 'legs' | 'core';
+  movement: 'push' | 'pull' | 'legs' | 'core' | 'unclassified';
   equipment?: string;
   equipmentCategory?: 'machine' | 'free' | 'bodyweight';
   imageDataUrl?: string;
@@ -131,6 +131,7 @@ export interface SyncQueueItem {
   deleted?: boolean;
   previousExercise?: Exercise | null;
   previousCatalog?: ExerciseCatalog | null;
+  essentialGroupCreate?: boolean;
 }
 
 export function catalogSyncChange(

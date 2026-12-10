@@ -76,7 +76,7 @@ function safeWorkbookArchive(contents: ArrayBuffer): Uint8Array {
   return zipSync(files, { level: 0 });
 }
 
-export type ImportedExercise = Omit<Exercise, 'id'>;
+export type ImportedExercise = Omit<Exercise, 'id'> & { importGroup?: TrainingGroup };
 
 async function workbookConstructor(): Promise<typeof import('exceljs').Workbook> {
   const module = await import('exceljs');
@@ -125,7 +125,8 @@ export async function readCatalogWorkbook(
     throw new Error('As colunas não correspondem ao modelo. Baixe o modelo e mantenha os cabeçalhos.');
   }
   if (sheet.rowCount > 501) throw new Error('A planilha pode ter no máximo 500 exercícios.');
-  const result: ImportedExercise[] = [];
+  const parsed: { name: string; groupName: string; regions: string[]; equipment: string;
+    category: Exercise['equipmentCategory'] }[] = [];
   for (let index = 2; index <= sheet.rowCount; index++) {
     const row = sheet.getRow(index);
     if (row.actualCellCount === 0) continue;
@@ -135,32 +136,42 @@ export async function readCatalogWorkbook(
     }
     const [name, groupName, regionNames, equipment, categoryName] =
       values.map(value => typeof value === 'string' ? value.trim() : '');
-    const group = groups.find(item => item.name.localeCompare(groupName, 'pt-BR', { sensitivity: 'base' }) === 0);
-    if (!name || !group || !regionNames) {
-      throw new Error(`Linha ${index}: informe o exercício, um grupo existente e pelo menos uma região.`);
+    if (!name || !groupName || !regionNames) {
+      throw new Error(`Linha ${index}: informe o exercício, o grupo e pelo menos uma região.`);
     }
     const regions = regionNames.split(';').map(value => value.trim()).filter(Boolean);
-    const matchedRegions = regions.map(region =>
-      group.regions.find(item => item.localeCompare(region, 'pt-BR', { sensitivity: 'base' }) === 0)
-    );
-    if (!regions.length || matchedRegions.some(region => !region)) {
-      throw new Error(`Linha ${index}: confira as regiões do grupo ${group.name} e separe-as com ponto e vírgula.`);
-    }
+    if (!regions.length) throw new Error(`Linha ${index}: informe pelo menos uma região.`);
     const category = categoryName ? categories.get(categoryName.toLocaleLowerCase('pt-BR') as 'máquina' | 'peso livre' | 'peso corporal') : undefined;
     if (categoryName && !category) {
       throw new Error(`Linha ${index}: use Máquina, Peso livre ou Peso corporal no tipo de equipamento.`);
     }
-    const example = examples.find(item => item.trainingGroupIds?.includes(group.id) &&
-      item.targetRegions?.some(region => matchedRegions.includes(region)));
-    if (!example) {
-      throw new Error(`Linha ${index}: não há referência de músculo para essas regiões. Cadastre o exercício manualmente.`);
-    }
-    result.push({
-      name, trainingGroupIds: [group.id], targetRegions: matchedRegions.filter((region): region is string => !!region),
-      muscleGroups: [...example.muscleGroups], movement: example.movement,
-      equipment: equipment || undefined, equipmentCategory: category, custom: true
-    });
+    parsed.push({ name, groupName, regions, equipment, category });
   }
-  if (!result.length) throw new Error('A planilha não contém exercícios. Preencha o modelo e tente novamente.');
-  return result;
+  if (!parsed.length) throw new Error('A planilha não contém exercícios. Preencha o modelo e tente novamente.');
+  const same = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) === 0;
+  const importGroups: TrainingGroup[] = [];
+  return parsed.map(row => {
+    let group = importGroups.find(item => same(item.name, row.groupName));
+    if (!group) {
+      const allRegions = parsed.filter(item => same(item.groupName, row.groupName)).flatMap(item => item.regions);
+      const regions = allRegions.filter((region, index) => allRegions.findIndex(item => same(item, region)) === index);
+      group = groups.find(item => !item.followedShareId && same(item.name, row.groupName) &&
+        regions.every(region => item.regions.some(existing => same(existing, region))));
+      group ??= { id: `training-group-${crypto.randomUUID()}`, name: row.groupName, regions,
+        createdAt: new Date().toISOString(), custom: true };
+      importGroups.push(group);
+    }
+    const matches = examples.filter(item => same(item.name, row.name) && item.muscleGroups.length &&
+      item.movement !== 'unclassified');
+    const classifications = new Map(matches.map(item =>
+      [JSON.stringify([[...item.muscleGroups].sort(), item.movement]), item]));
+    const example = classifications.size === 1 ? classifications.values().next().value : undefined;
+    return {
+      name: row.name, trainingGroupIds: [group.id],
+      targetRegions: row.regions.map(region => group!.regions.find(item => same(item, region))!),
+      muscleGroups: example ? [...example.muscleGroups] : [], movement: example?.movement ?? 'unclassified',
+      equipment: row.equipment || undefined, equipmentCategory: row.category, custom: true,
+      ...(!groups.some(item => item.id === group!.id) ? { importGroup: group } : {})
+    };
+  });
 }
