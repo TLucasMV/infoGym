@@ -933,6 +933,22 @@ export class WorkoutStore {
     return result;
   }
 
+  weeklyEstimatedLiftedWeight(now = new Date()): number {
+    const weekStart = this.currentWeekStart(now);
+    return this.completedWorkouts()
+      .filter(workout => workout.kind !== 'cardio' &&
+        new Date(workout.startedAt) >= weekStart && new Date(workout.startedAt) <= now)
+      .flatMap(workout => workout.exercises)
+      .reduce((total, entry) => {
+        if (entry.seriesCount !== undefined || entry.maxWeight !== undefined) {
+          return total + (isExerciseRecorded(entry) && typeof entry.seriesCount === 'number' &&
+            typeof entry.maxWeight === 'number' ? entry.seriesCount * entry.maxWeight * 10 : 0);
+        }
+        return total + entry.sets.reduce((sum, set) =>
+          sum + (set.completed && Number.isFinite(set.weight) && set.weight >= 0 ? set.weight * 10 : 0), 0);
+      }, 0);
+  }
+
   previousWeekReport(now = new Date()): string[] {
     const currentStart = this.currentWeekStart(now);
     const previousStart = new Date(currentStart);

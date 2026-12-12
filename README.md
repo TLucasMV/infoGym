@@ -27,6 +27,7 @@ when the phone reconnects.
   they are discoverable by signed-in users and can be shared by link with read-only updates
 - If a catalog is unpublished by an older client, its followers lose the associated catalog and workout history
 - View the weekly workout streak in the top bar, using Monday–Sunday weeks in Brasília time
+- See an estimated weekly lifted load on Home: ten reps per completed set, using each exercise's recorded maximum weight (or each completed set's weight in older workouts); weeks follow the device's local time
 - Add session and exercise observations
 - Capture or select photos while offline
 - Search workout history and filter it by catalog; cardio sessions retain their activity duration

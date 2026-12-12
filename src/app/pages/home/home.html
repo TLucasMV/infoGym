@@ -29,4 +29,29 @@
       }
     </div>
   </section>
+
+  @let weeklyWeight = store.weeklyEstimatedLiftedWeight();
+  <a class="weekly-weight" routerLink="/history">
+    <span class="weekly-icon" aria-hidden="true">💪</span>
+    <span class="weekly-copy">
+      <span class="eyebrow">SEU ESFORÇO NA SEMANA</span>
+      <strong>{{ weeklyWeight > 0 ? 'Parabéns, franguinho!' : 'Bora começar, franguinho!' }}</strong>
+      <span><b>{{ formatWeight(weeklyWeight) }} kg</b> de carga estimada</span>
+      <small>10 repetições por série; usamos a carga máxima ou, em treinos antigos, a carga de cada série.</small>
+      <span class="card-action">Ver histórico <span aria-hidden="true">→</span></span>
+    </span>
+  </a>
+
+  <nav class="quick-links" aria-label="Atalhos">
+    <a routerLink="/library">
+      <span class="quick-icon" aria-hidden="true">📋</span>
+      <span><strong>Gerenciar treinos</strong><small>Seus catálogos</small></span>
+      <span class="quick-arrow" aria-hidden="true">→</span>
+    </a>
+    <a routerLink="/settings">
+      <span class="quick-icon" aria-hidden="true">⚙️</span>
+      <span><strong>Seu cantinho</strong><small>Conta e configurações</small></span>
+      <span class="quick-arrow" aria-hidden="true">→</span>
+    </a>
+  </nav>
 </section>
