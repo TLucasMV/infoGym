@@ -1,13 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { CatalogShareService, SharedCatalog } from './catalog-share.service';
 import { getDatabase } from './database';
-import { Workout } from './models';
+import { ExerciseCatalog, Workout } from './models';
 import { WorkoutStore } from './workout-store.service';
 
 describe('shared catalogs', () => {
   const shareId = 'c0c163a4-72cb-476b-adcc-545fcac7ed6d';
   const workoutId = 'shared-catalog-test-workout';
   const otherWorkoutId = 'shared-catalog-unrelated-workout';
+  const ownedId = 'shared-catalog-auto-test';
+  const emptyId = 'shared-catalog-empty-test';
   let shares: CatalogShareService;
   let store: WorkoutStore;
 
@@ -38,6 +40,61 @@ describe('shared catalogs', () => {
     await db.delete('syncQueue', `workout:${workoutId}`);
     await db.delete('workouts', otherWorkoutId);
     await db.delete('syncQueue', `workout:${otherWorkoutId}`);
+    for (const id of [ownedId, emptyId]) {
+      await db.delete('catalogs', id);
+      await db.delete('syncQueue', `catalog:${id}`);
+    }
+  });
+
+  it('publishes owned catalogs automatically, including empty ones, but not followed catalogs', async () => {
+    const db = await getDatabase();
+    const existing: ExerciseCatalog = { id: ownedId, name: 'Existente', gymNames: [], exerciseIds: [], order: 0, createdAt: '' };
+    const empty = { ...existing, id: emptyId, name: 'Novo' };
+    const followed = { ...existing, id: `followed-${shareId}`, followedShareId: shareId };
+    await db.put('catalogs', existing);
+    await db.put('catalogs', empty);
+    await db.put('catalogs', followed);
+    const publish = spyOn(shares, 'publish').and.resolveTo('share');
+    spyOn(window, 'fetch').and.resolveTo(new Response(null, { status: 204 }));
+    await shares.publishChanges();
+    expect(publish).toHaveBeenCalledWith(existing);
+    expect(publish).toHaveBeenCalledWith(empty);
+    expect(publish).not.toHaveBeenCalledWith(followed);
+  });
+
+  it('retains concurrent catalog edits when a publication completes', async () => {
+    const db = await getDatabase();
+    const original: ExerciseCatalog = { id: ownedId, name: 'Original', gymNames: [], exerciseIds: [], order: 0, createdAt: '' };
+    await db.put('catalogs', original);
+    let respond!: (response: Response) => void;
+    let started!: () => void;
+    const requestStarted = new Promise<void>(resolve => { started = resolve; });
+    spyOn(window, 'fetch').and.callFake(() => {
+      started();
+      return new Promise<Response>(resolve => { respond = resolve; });
+    });
+    const publication = shares.publish(original);
+    await requestStarted;
+    await store.saveCatalog({ ...original, name: 'Editado' });
+    respond(Response.json({ id: shareId }));
+    await publication;
+    expect(await db.get('catalogs', ownedId)).toEqual({ ...original, name: 'Editado', publishedShareId: shareId });
+    expect((await db.get('syncQueue', `catalog:${ownedId}`))?.previousCatalog).toEqual(original);
+  });
+
+  it('continues publishing other catalogs and reports a failed one', async () => {
+    const db = await getDatabase();
+    const first: ExerciseCatalog = { id: ownedId, name: 'Grande', gymNames: [], exerciseIds: [], order: 0, createdAt: '' };
+    const second = { ...first, id: emptyId, name: 'Outro' };
+    await db.put('catalogs', first);
+    await db.put('catalogs', second);
+    const publish = spyOn(shares, 'publish').and.callFake(async catalog => {
+      if (catalog.id === ownedId) throw new Error('imagens grandes demais');
+      return 'share';
+    });
+    spyOn(window, 'fetch').and.resolveTo(new Response(null, { status: 204 }));
+    await expectAsync(shares.publishChanges()).toBeRejectedWithError(/Grande: imagens grandes demais/);
+    expect(publish).toHaveBeenCalledWith(second);
   });
 
   it('updates followed catalogs and removes their workouts and pending changes after unpublish', async () => {

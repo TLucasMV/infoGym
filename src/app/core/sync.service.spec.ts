@@ -55,6 +55,46 @@ describe('SyncService concurrent edits', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it('automatically retries transient sync errors with increasing delay', async () => {
+    const callbacks: (() => void)[] = [];
+    const delays: number[] = [];
+    spyOn(window, 'setTimeout').and.callFake((handler, delay) => {
+      if (typeof handler !== 'function') throw new Error('Expected a retry callback');
+      callbacks.push(() => handler());
+      delays.push(delay ?? 0);
+      return callbacks.length;
+    });
+    const clear = spyOn(window, 'clearTimeout').and.stub();
+    spyOn(TestBed.inject(CatalogShareService), 'refreshSubscriptions').and.rejectWith(new Error('Servidor indisponível'));
+
+    await sync.syncNow();
+    expect(sync.error()).toContain('Servidor indisponível');
+    await sync.syncNow();
+    expect(delays).toEqual([5000, 10000]);
+    expect(clear).toHaveBeenCalledWith(1);
+    const retry = spyOn(sync, 'syncNow').and.resolveTo();
+    callbacks[1]();
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it('automatically retries account initialization after a connection error', async () => {
+    let callback: (() => void) | undefined;
+    spyOn(window, 'setTimeout').and.callFake((handler) => {
+      if (typeof handler !== 'function') throw new Error('Expected a retry callback');
+      callback = () => handler();
+      return 1;
+    });
+    spyOn(window, 'clearTimeout').and.stub();
+    spyOn(sync, 'refreshQueueCount').and.resolveTo();
+    spyOn(window, 'fetch').and.rejectWith(new Error('Servidor indisponível'));
+    await sync.initialize();
+    expect(sync.state()).toBe('error');
+    const initialize = spyOn(sync, 'initialize').and.resolveTo();
+    expect(callback).toBeDefined();
+    callback!();
+    expect(initialize).toHaveBeenCalled();
+  });
+
   it('downloads an exercise without a muscle classification', async () => {
     const exercise = {
       id: 'sync-race-test-exercise', name: 'Novo exercício',
@@ -69,6 +109,33 @@ describe('SyncService concurrent edits', () => {
     await sync.syncNow();
     expect(sync.state()).toBe('synced');
     expect(await (await getDatabase()).get('exercises', exercise.id)).toEqual(exercise);
+  });
+
+  it('publishes catalogs only after their pending changes are uploaded', async () => {
+    const catalog: ExerciseCatalog = {
+      id: 'sync-race-test-catalog', name: 'Novo', gymNames: [], exerciseIds: [], order: 0, createdAt: ''
+    };
+    const shares = TestBed.inject(CatalogShareService);
+    const publish = spyOn(shares, 'publishChanges').and.callFake(async () => {
+      expect(await (await getDatabase()).get('syncQueue', `catalog:${catalog.id}`)).toBeUndefined();
+    });
+    await store.saveCatalog(catalog);
+    sync.online.set(false);
+    await sync.syncNow();
+    expect(publish).not.toHaveBeenCalled();
+    expect(await (await getDatabase()).get('syncQueue', `catalog:${catalog.id}`)).toBeDefined();
+
+    sync.online.set(true);
+    spyOn(window, 'fetch').and.callFake(async (input, init) => {
+      if (String(input) === `/api/sync/catalog/${catalog.id}` && init?.method === 'PUT') {
+        return new Response(null, { status: 204 });
+      }
+      if (String(input) === '/api/sync') return Response.json([]);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    await sync.syncNow();
+    expect(sync.state()).toBe('synced');
+    expect(publish).toHaveBeenCalled();
   });
 
   it('sends migrated groups before exercises and stops if the account group was changed', async () => {
@@ -293,8 +360,10 @@ describe('SyncService concurrent edits', () => {
       try {
         await db.put('catalogs', base);
         await store.saveCatalog(local);
+        const retryTimer = spyOn(window, 'setTimeout').and.callThrough();
         await sync.syncNow();
         expect(sync.catalogConflictId()).toBe(base.id);
+        expect(retryTimer).not.toHaveBeenCalled();
         await sync.reviewCatalogConflict();
         await sync.keepBothCatalogVersions();
         const copy = (await db.getAll('catalogs')).find(item => item.name === 'Local - cópia deste aparelho')!;

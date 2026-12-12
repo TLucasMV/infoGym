@@ -43,7 +43,23 @@ export class CatalogShareService {
     if (catalog.followedShareId) throw new Error('Catálogos acompanhados não podem ser publicados.');
     const response = await this.send('/api/catalog-shares/', 'POST', await this.content(catalog.id));
     const result = await response.json() as { id: string };
-    await this.store.saveCatalog({ ...catalog, publishedShareId: result.id });
+    if (typeof result.id !== 'string' || !result.id) throw new Error('O servidor não retornou o link do catálogo.');
+    const db = await getDatabase();
+    const tx = db.transaction(['catalogs', 'syncQueue'], 'readwrite');
+    const current = await tx.objectStore('catalogs').get(catalog.id);
+    if (!current || current.followedShareId || (current.publishedShareId && current.publishedShareId !== result.id)) {
+      await tx.done;
+      throw new Error('O catálogo mudou durante o compartilhamento. Sincronize novamente.');
+    }
+    if (!current.publishedShareId) {
+      const updated = { ...current, publishedShareId: result.id };
+      const queue = tx.objectStore('syncQueue');
+      await tx.objectStore('catalogs').put(updated);
+      await queue.put(catalogSyncChange(updated, current, await queue.get(`catalog:${current.id}`)));
+    }
+    await tx.done;
+    await this.store.refresh();
+    this.store.revision.update(value => value + 1);
     return result.id;
   }
 
@@ -61,14 +77,24 @@ export class CatalogShareService {
 
   async publishChanges(): Promise<void> {
     const db = await getDatabase();
+    const failures: string[] = [];
     for (const catalog of await db.getAll('catalogs')) {
-      if (!catalog.publishedShareId) continue;
-      await this.send(
-        `/api/catalog-shares/${encodeURIComponent(catalog.publishedShareId)}`,
-        'PUT',
-        await this.content(catalog.id)
-      );
+      if (catalog.followedShareId) continue;
+      try {
+        if (!catalog.publishedShareId) {
+          await this.publish(catalog);
+        } else {
+          await this.send(
+            `/api/catalog-shares/${encodeURIComponent(catalog.publishedShareId)}`,
+            'PUT',
+            await this.content(catalog.id)
+          );
+        }
+      } catch (error) {
+        failures.push(`${catalog.name}: ${error instanceof Error ? error.message : 'Erro ao compartilhar.'}`);
+      }
     }
+    if (failures.length) throw new Error(`Não foi possível compartilhar: ${failures.join(' ')}`);
   }
 
   async refreshSubscriptions(): Promise<void> {

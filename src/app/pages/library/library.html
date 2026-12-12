@@ -80,6 +80,15 @@
           (ngModelChange)="name.set($event)"
         />
       </label>
+      @if (editingExercise()) {
+        <label class="optional-setting">
+          <input type="checkbox" [ngModel]="optional()" (ngModelChange)="optional.set($event)" />
+          <span>
+            <strong>Exercício opcional</strong>
+            <small>Continua nas sugestões, sem cobrança se não for feito.</small>
+          </span>
+        </label>
+      }
       <label>
         Imagem do exercício (opcional)
         <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="gifWorking()" (change)="selectImage($event)" />
@@ -224,11 +233,6 @@
           </div>
         </div>
         @if (!catalog()?.followedShareId) {
-          <button class="secondary compact" type="button" [disabled]="!!busyMessage()"
-            [attr.aria-pressed]="!!catalog()?.optionalExerciseIds?.includes(exercise.id)"
-            (click)="toggleOptional(exercise)">
-            {{ catalog()?.optionalExerciseIds?.includes(exercise.id) ? 'Tornar obrigatório' : 'Marcar opcional' }}
-          </button>
           <button class="secondary compact" type="button" (click)="editExercise(exercise)">Editar</button>
         }
       </article>

@@ -3,17 +3,9 @@
   gap: 0.9rem;
 }
 
-header {
-  h1 {
-    margin: 0.15rem 0 0.4rem;
-    font-size: 1.75rem;
-  }
-
-  p {
-    max-width: 40rem;
-    margin: 0;
-    color: var(--muted);
-  }
+header h1 {
+  margin: 0.15rem 0 0.4rem;
+  font-size: 1.75rem;
 }
 
 .account-card {
@@ -32,15 +24,15 @@ header {
   width: 46px;
   height: 46px;
   place-items: center;
-  border: 1px solid #633035;
+  border: 1px solid var(--accent-border);
   border-radius: 50%;
-  background: #281b1e;
-  color: #e8afb4;
+  background: var(--accent-soft);
+  color: var(--red-bright);
   font-weight: 900;
 
   &.connected {
-    border-color: rgb(64 190 128 / 45%);
-    background: rgb(33 130 83 / 18%);
+    border-color: var(--green);
+    background: color-mix(in srgb, var(--green) 14%, var(--surface));
     color: var(--green);
   }
 }
@@ -58,53 +50,19 @@ header {
   }
 }
 
-.sync-card,
-.data-card {
+.sync-card {
   display: grid;
   gap: 0.7rem;
 }
 
-.section-title,
-.data-row,
-.sync-stat {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.7rem;
-}
-
-.section-title h2 {
-  margin: 0.15rem 0 0;
-  font-size: 1rem;
-}
-
-.online-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 0 5px rgb(64 190 128 / 10%);
-
-  &.offline {
-    background: var(--red-bright);
-    box-shadow: 0 0 0 5px rgb(202 39 52 / 10%);
-  }
-}
-
-.sync-stat,
-.data-row {
-  padding: 0.55rem 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
+.pending-status {
+  margin: 0;
+  color: var(--text);
   font-size: 0.78rem;
-
-  strong {
-    color: var(--text);
-  }
 }
 
 .sync-error {
-  color: #f07881;
+  color: var(--danger);
   font-size: 0.75rem;
 }
 
@@ -112,19 +70,87 @@ header {
   display: grid;
   gap: 0.6rem;
   padding: 0.8rem;
-  border: 1px solid #784527;
+  border: 1px solid var(--accent-border);
   border-radius: 0.7rem;
-  background: #261b17;
+  background: var(--accent-soft);
 
   h3, p { margin: 0; }
   p { color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
   strong { color: var(--text); }
 }
 
-.action-message,
-.data-card p {
+.action-message {
   color: var(--muted);
   font-size: 0.72rem;
+}
+
+.appearance,
+.appearance-group {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.appearance {
+  gap: 1rem;
+
+  h2, p { margin: 0; }
+  h2 { font-size: 1rem; }
+  p { color: var(--muted); font-size: 0.75rem; }
+  .sync-error { color: var(--danger); }
+}
+
+.appearance-group > span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.mode-options,
+.palette-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.mode-options .selected,
+.palette-option.selected {
+  border-color: var(--red);
+  background: var(--accent-soft);
+  color: var(--red-bright);
+}
+
+.palette-option {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: left;
+
+  &.selected::after {
+    content: '✓';
+    margin-left: auto;
+  }
+}
+
+.palette-swatch {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.appearance button:focus-visible {
+  outline: 2px solid var(--red-bright);
+  outline-offset: 2px;
 }
 
 .install-guide {

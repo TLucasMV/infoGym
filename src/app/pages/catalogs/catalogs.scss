@@ -9,13 +9,13 @@ h2 { font-size: 1.05rem; }
 p, small { color: var(--muted); font-size: 0.8rem; }
 header .primary { padding: 0 1rem; justify-self: start; }
 .editor .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-.error { color: #ff9a8b; }
+.error { color: var(--danger); }
 .catalog { display: grid; gap: 1rem; }
 .catalog-link strong { font-size: 1.15rem; overflow-wrap: anywhere; }
 .gyms { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .gyms span {
   padding: 0.3rem 0.5rem;
-  border: 1px solid #70402c;
+  border: 1px solid var(--accent-border);
   border-radius: 999px;
   color: var(--red-bright);
   font-size: 0.7rem;

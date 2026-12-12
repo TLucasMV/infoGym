@@ -3,18 +3,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { SyncService } from '../../core/sync.service';
-import { WorkoutStore } from '../../core/workout-store.service';
-import { LoadingIndicator } from '../../shared/loading-indicator';
+import { ThemeService } from '../../core/theme.service';
 
 @Component({
   selector: 'app-settings',
-  imports: [CommonModule, LoadingIndicator],
+  imports: [CommonModule],
   templateUrl: './settings.html',
   styleUrl: './settings.scss'
 })
 export class SettingsPage {
-  readonly store = inject(WorkoutStore);
   readonly sync = inject(SyncService);
+  readonly theme = inject(ThemeService);
   readonly busy = signal(false);
   readonly actionMessage = signal('');
 
@@ -55,20 +54,6 @@ export class SettingsPage {
       this.actionMessage.set('Conta do Google conectada.');
     } catch (error) {
       this.actionMessage.set(error instanceof Error ? error.message : 'Não foi possível entrar.');
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  async syncNow(): Promise<void> {
-    this.busy.set(true);
-    this.actionMessage.set('');
-    try {
-      if (!this.sync.configured) await this.sync.initialize();
-      else await this.sync.syncNow();
-    } catch (error) {
-      console.error('Não foi possível sincronizar.', error);
-      this.actionMessage.set('Não foi possível sincronizar. Tente novamente.');
     } finally {
       this.busy.set(false);
     }
@@ -145,14 +130,4 @@ export class SettingsPage {
     }
   }
 
-  syncStateLabel(): string {
-    return {
-      disabled: 'Aguardando configuração',
-      offline: 'Offline',
-      local: 'Salvo localmente',
-      syncing: 'Sincronizando',
-      synced: 'Sincronizado',
-      error: 'Erro'
-    }[this.sync.state()];
-  }
 }

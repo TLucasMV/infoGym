@@ -14,7 +14,7 @@ import { LoadingIndicator } from '../../shared/loading-indicator';
 })
 export class HistoryPage implements OnDestroy {
   readonly store = inject(WorkoutStore);
-  readonly gymFilter = signal('');
+  readonly catalogFilter = signal('');
   readonly query = signal('');
   readonly openWorkoutId = signal<string | null>(null);
   readonly imageUrls = signal<string[]>([]);
@@ -25,12 +25,10 @@ export class HistoryPage implements OnDestroy {
   private imageLoadVersion = 0;
 
   readonly filteredWorkouts = computed(() => {
-    const filter = this.gymFilter();
+    const filter = this.catalogFilter();
     const query = this.query().trim().toLowerCase();
     return this.store.completedWorkouts().filter((workout) => {
-      const gymMatches = !filter ||
-        (filter.startsWith('catalog:') && workout.catalogId === filter.slice(8)) ||
-        (filter.startsWith('gym:') && !workout.catalogId && workout.gymId === filter.slice(4));
+      const catalogMatches = !filter || workout.catalogId === filter;
       const queryMatches =
         !query ||
         workout.note.toLowerCase().includes(query) ||
@@ -38,7 +36,7 @@ export class HistoryPage implements OnDestroy {
         workout.exercises.some((entry) =>
           this.store.workoutExerciseName(entry).toLowerCase().includes(query)
         );
-      return gymMatches && queryMatches;
+      return catalogMatches && queryMatches;
     });
   });
 
@@ -79,20 +77,6 @@ export class HistoryPage implements OnDestroy {
         exercise.sets.reduce((setTotal, set) => setTotal + set.weight * set.reps, 0),
       0
     );
-  }
-
-  duration(workout: Workout): string {
-    if (!workout.endedAt) {
-      return '—';
-    }
-    const minutes = Math.max(
-      1,
-      Math.round(
-        (new Date(workout.endedAt).getTime() - new Date(workout.startedAt).getTime()) /
-          60000
-      )
-    );
-    return `${minutes} min`;
   }
 
   totalSets(workout: Workout): number {

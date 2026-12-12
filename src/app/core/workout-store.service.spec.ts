@@ -232,6 +232,33 @@ describe('WorkoutStore recommendations', () => {
     }
   });
 
+  it('saves an exercise and its catalog-specific optional setting together', async () => {
+    const db = await getDatabase();
+    const exercise = { ...inclineCurl, id: 'editor-optional-test' };
+    const catalog = {
+      id: 'editor-catalog-test', name: 'Teste', gymNames: [], exerciseIds: [exercise.id],
+      order: 0, createdAt: '2025-01-01'
+    };
+    try {
+      await db.put('exercises', exercise);
+      await db.put('catalogs', catalog);
+      await store.saveExercise({ ...exercise, name: 'Atualizado' }, { catalogId: catalog.id, optional: true });
+      expect((await db.get('exercises', exercise.id))?.name).toBe('Atualizado');
+      expect((await db.get('catalogs', catalog.id))?.optionalExerciseIds).toEqual([exercise.id]);
+      expect((await db.get('syncQueue', `catalog:${catalog.id}`))?.previousCatalog).toEqual(catalog);
+      await store.saveExercise(exercise, { catalogId: catalog.id, optional: false });
+      expect((await db.get('catalogs', catalog.id))?.optionalExerciseIds).toBeUndefined();
+      await expectAsync(store.saveExercise({ ...exercise, name: 'Não salvar' },
+        { catalogId: 'missing', optional: true })).toBeRejected();
+      expect((await db.get('exercises', exercise.id))?.name).toBe(exercise.name);
+    } finally {
+      await db.delete('exercises', exercise.id);
+      await db.delete('catalogs', catalog.id);
+      await db.delete('syncQueue', `exercise:${exercise.id}`);
+      await db.delete('syncQueue', `catalog:${catalog.id}`);
+    }
+  });
+
   it('requires an integer set count and an explicitly entered non-negative weight', () => {
     const entry = {
       id: 'entry', exerciseId: inclineCurl.id, sets: [], note: '',
@@ -266,6 +293,23 @@ describe('WorkoutStore recommendations', () => {
       { group: biceps, regions: ['Cabeça curta', 'Braquial'] },
       { group: triceps, regions: triceps.regions }
     ]);
+  });
+
+  it('suggests unfinished regions of the last exercised group before other selected groups', () => {
+    const shortCurl: Exercise = { ...inclineCurl, id: 'short-curl', targetRegions: ['Cabeça curta'] };
+    const tricepsExercise: Exercise = {
+      ...inclineCurl, id: 'triceps-exercise', trainingGroupIds: [triceps.id], targetRegions: ['Cabeça longa']
+    };
+    store.exercises.set([tricepsExercise, shortCurl, inclineCurl]);
+    const workout = completedWorkout('2025-01-10T12:00:00.000Z', biceps.id);
+    workout.trainingGroupIds = [triceps.id, biceps.id];
+    expect(store.nextWorkoutExercise(workout)?.exercise?.id).toBe('short-curl');
+    workout.exercises.push({
+      id: 'triceps-entry', exerciseId: tricepsExercise.id, sets: [], note: '', seriesCount: 3, maxWeight: 10
+    });
+    const lateral: Exercise = { ...tricepsExercise, id: 'lateral', targetRegions: ['Cabeça lateral'] };
+    store.exercises.update(items => [...items, lateral]);
+    expect(store.nextWorkoutExercise(workout)?.exercise?.id).toBe('lateral');
   });
 
   it('does not count incomplete exercises and recommends a missing region', () => {

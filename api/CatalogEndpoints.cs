@@ -83,9 +83,9 @@ public static class CatalogEndpoints
             if (validation is not null) return Results.BadRequest(new { error = validation });
             var ownerId = Auth.UserId(principal);
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            if (await db.CatalogShares.AnyAsync(item => item.OwnerId == ownerId &&
-                item.SourceId == content.Catalog.Id && item.Active, ct))
-                return Results.Conflict(new { error = "Este catálogo já está publicado." });
+            var existing = await db.CatalogShares.AsNoTracking().SingleOrDefaultAsync(item => item.OwnerId == ownerId &&
+                item.SourceId == content.Catalog.Id && item.Active, ct);
+            if (existing is not null) return Results.Ok(new { existing.Id });
             if (!await MatchesSynchronizedContent(db, ownerId, content, false, ct))
                 return Results.Conflict(new { error = "Sincronize o catálogo antes de publicá-lo." });
             var share = new CatalogShare
@@ -216,7 +216,7 @@ public static class CatalogEndpoints
             !ValidText(catalog.Id, 200) || !ValidText(catalog.Name, 150) ||
             catalog.GymNames is null || catalog.GymNames.Count > 50 ||
             catalog.GymNames.Any(name => !ValidText(name, 150)) ||
-            catalog.ExerciseIds is null || content.Exercises.Count is < 1 or > 500 ||
+            catalog.ExerciseIds is null || content.Exercises.Count > 500 ||
             content.Groups.Count > 100)
             return "Confira o nome, as academias e os exercícios do catálogo.";
         if (catalog.ExerciseIds.Count != content.Exercises.Count ||

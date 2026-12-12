@@ -10,4 +10,4 @@ p { margin: 0.4rem 0; }
 .gyms { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .gyms span { padding: 0.3rem 0.5rem; border-radius: 0.4rem; background: var(--surface-raised); font-size: 0.7rem; }
 .exercises > div { display: grid; gap: 0.2rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
-.error { color: #ff9a9a; }
+.error { color: var(--danger); }

@@ -43,6 +43,7 @@ export class LibraryPage {
   readonly error = signal('');
   readonly busyMessage = signal('');
   readonly editingExercise = signal<Exercise | null>(null);
+  readonly optional = signal(false);
   readonly managingGroups = signal(false);
   readonly editingGroupId = signal<string | null>(null);
   readonly groupName = signal('');
@@ -88,24 +89,6 @@ export class LibraryPage {
       }
       return next;
     });
-  }
-
-  async toggleOptional(exercise: Exercise): Promise<void> {
-    const catalog = this.catalog();
-    if (!catalog || catalog.followedShareId || this.busyMessage()) return;
-    const optional = new Set(catalog.optionalExerciseIds ?? []);
-    if (optional.has(exercise.id)) optional.delete(exercise.id); else optional.add(exercise.id);
-    this.busyMessage.set('Salvando preferência do catálogo...');
-    this.error.set('');
-    try {
-      const { optionalExerciseIds: _, ...rest } = catalog;
-      await this.store.saveCatalog(optional.size ? { ...rest, optionalExerciseIds: [...optional] } : rest);
-    } catch (error) {
-      console.error('Não foi possível atualizar o exercício opcional.', error);
-      this.error.set('Não foi possível atualizar o exercício opcional. Tente novamente.');
-    } finally {
-      this.busyMessage.set('');
-    }
   }
 
   editGroup(groupId: string): void {
@@ -190,7 +173,7 @@ export class LibraryPage {
           equipmentCategory: this.equipmentCategory() || undefined,
           imageDataUrl: this.imageDataUrl(),
           custom: true
-        });
+        }, { catalogId: this.catalogId, optional: this.optional() });
       } else {
         await this.store.addExercise(
           this.name(),
@@ -238,6 +221,7 @@ export class LibraryPage {
 
   editExercise(exercise: Exercise): void {
     this.editingExercise.set(exercise);
+    this.optional.set(this.catalog()?.optionalExerciseIds?.includes(exercise.id) ?? false);
     this.name.set(exercise.name);
     this.movement.set(exercise.movement);
     this.equipment.set(exercise.equipment ?? '');

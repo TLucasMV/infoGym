@@ -2,20 +2,35 @@
   @if (!localWorkout()) {
     <div class="start-workout">
       <span class="eyebrow">NOVA SESSÃO</span>
-      <h1>O que vamos registrar?</h1>
-      <p>Escolha um catálogo para encontrar os exercícios do seu treino.</p>
-
-      <div class="catalog-picker" role="group" aria-label="Catálogo">
-        @for (item of store.catalogs(); track item.id) {
-          <button type="button" class="catalog-option" [class.selected]="selectedCatalog() === item.id"
-            [attr.aria-pressed]="selectedCatalog() === item.id" (click)="selectCatalog(item.id)">
-            <strong>{{ item.name }}</strong>
-            <span class="catalog-gyms">
-              @for (gym of item.gymNames; track gym) { <span>{{ gym }}</span> }
-            </span>
-          </button>
-        }
-      </div>
+      <h1>Bora botar esse frango pra treinar?</h1>
+      @if (catalog(); as selected) {
+        <div class="selected-catalog">
+          <div>
+            <span class="eyebrow">CATÁLOGO</span>
+            <strong>{{ selected.name }}</strong>
+            @if (selected.gymNames.length) { <small>{{ selected.gymNames.join(' · ') }}</small> }
+          </div>
+          @if (store.catalogs().length > 1) {
+            <button type="button" class="secondary change-catalog" aria-label="Trocar catálogo"
+              [attr.aria-expanded]="showCatalogPicker()" (click)="showCatalogPicker.set(!showCatalogPicker())">
+              <span aria-hidden="true">🔄</span>
+            </button>
+          }
+        </div>
+      } @else {
+        <p>Adicione um catálogo para começar seu treino.</p>
+      }
+      @if (showCatalogPicker()) {
+        <div class="catalog-picker" role="group" aria-label="Escolher catálogo">
+          @for (item of store.catalogs(); track item.id) {
+            <button type="button" class="catalog-option" [class.selected]="selectedCatalog() === item.id"
+              [attr.aria-pressed]="selectedCatalog() === item.id" (click)="selectCatalog(item.id)">
+              <strong>{{ item.name }}</strong>
+              @if (item.gymNames.length) { <small>{{ item.gymNames.join(' · ') }}</small> }
+            </button>
+          }
+        </div>
+      }
       <a class="catalog-link" routerLink="/library">Gerenciar catálogos →</a>
       @if (catalog()) {
         <div class="session-types">
@@ -31,7 +46,7 @@
           >Cardio</button>
         </div>
         @if (sessionMode() === 'strength') {
-          <label>Grupos musculares</label>
+          <label>Grupos musculares · Onde vamos ganhar asa hoje?</label>
           <div class="group-chips">
             @for (group of availableGroups(); track group.id) {
               <button
@@ -42,11 +57,11 @@
             }
           </div>
           @if (!availableGroups().length) {
-            <p>Adicione exercícios ao catálogo para começar um treino de musculação.</p>
+            <p>Esse catálogo ainda está de molho. Adicione exercícios para começar a musculação.</p>
           }
           @if (selectedTrainingGroups().size) {
             <p class="group-focus">
-              Selecione uma ou mais regiões. Você poderá adicionar outro grupo durante o treino.
+              Escolha um ou mais grupos. Dá para chamar outros para o treino depois!
             </p>
           }
         }
@@ -64,6 +79,8 @@
     </div>
   } @else {
     <header class="workout-header">
+      <button type="button" class="icon-button cancel-workout-icon" aria-label="Cancelar treino"
+        [disabled]="busy()" (click)="cancelError.set(''); cancelDialog.showModal()">×</button>
       <div>
         <span class="eyebrow">TREINO ATIVO · SALVO NO APARELHO</span>
         <h1>{{ store.workoutLocation(localWorkout()!) }}</h1>
@@ -177,10 +194,18 @@
 
     @if (localWorkout()!.kind !== 'cardio') {
     @for (section of exerciseSections(); track section.id) {
-    <section class="exercise-section" [attr.aria-label]="section.name">
-      <h2 class="exercise-section-title">{{ section.name }}</h2>
+    <section class="exercise-section panel" [attr.aria-label]="section.name">
+      <h2 class="exercise-section-title">
+        <button type="button" class="exercise-section-toggle" [attr.aria-expanded]="expandedGroupIds().has(section.id)"
+          (click)="toggleExerciseSection(section.id)">
+          <span>{{ section.name }} <small>{{ section.entries.length }} {{ section.entries.length === 1 ? 'exercício' : 'exercícios' }}</small></span>
+          <span aria-hidden="true">{{ expandedGroupIds().has(section.id) ? '−' : '+' }}</span>
+        </button>
+      </h2>
+    @if (expandedGroupIds().has(section.id)) {
     @for (item of section.entries; track item.entry.id) {
       @let entry = item.entry;
+      @let history = exerciseHistory(entry.exerciseId);
       <article class="exercise-card panel">
         <div class="exercise-title">
           <span class="exercise-index">{{ item.index + 1 }}</span>
@@ -188,7 +213,9 @@
             (click)="expandedEntryId.set(expandedEntryId() === entry.id ? null : entry.id)">
           <span>
             <strong>{{ store.workoutExerciseName(entry) }}</strong>
-            <small>{{ exerciseHistory(entry.exerciseId) }}</small>
+            @if (expandedEntryId() !== entry.id) {
+              <small>{{ history.lastWeight === null ? 'Primeiro registro deste exercício' : 'Último: ' + history.lastWeight + ' kg' }}</small>
+            }
             @if (expandedEntryId() !== entry.id && entry.seriesCount != null && entry.maxWeight != null) {
               <small>{{ entry.seriesCount }} séries · {{ entry.maxWeight }} kg</small>
             }
@@ -233,6 +260,13 @@
             />
           </label>
         </div>
+        <div class="exercise-history" aria-label="Histórico de carga">
+          <span>Último: <strong>{{ history.lastWeight === null ? '—' : history.lastWeight + ' kg' }}</strong>
+            @if (history.lastSets !== null) { · {{ history.lastSets }} {{ history.lastSets === 1 ? 'série' : 'séries' }} }
+            @if (history.lastDate) { · {{ history.lastDate | date:'dd/MM/yyyy' }} }
+          </span>
+          <span>Recorde (PR): <strong>{{ history.personalRecord === null ? '—' : history.personalRecord + ' kg' }}</strong></span>
+        </div>
         <small class="input-hint">Para exercícios com peso corporal, use 0 kg.</small>
         <label>
           Observação do exercício (opcional)
@@ -245,6 +279,9 @@
         </label>
         }
       </article>
+    } @empty {
+      <p class="empty-group">Nenhum exercício adicionado neste grupo.</p>
+    }
     }
     </section>
     }
@@ -279,7 +316,10 @@
     @if (showExercisePicker()) {
       <section class="exercise-picker panel">
         <div class="picker-title">
-          <h2>Escolha um exercício</h2>
+          <div>
+            <h2>Escolha um exercício</h2>
+            <p>Qual vai ser a próxima missão, franguinho?</p>
+          </div>
           <button class="icon-button" (click)="showExercisePicker.set(false)">×</button>
         </div>
         <input
@@ -359,22 +399,37 @@
           </button>
         }
         <div class="exercise-options">
-          @for (exercise of filteredExercises(); track exercise.id) {
-            <button class="exercise-option" (click)="addExercise(exercise.id)">
-              <span>
-                <strong>{{ exercise.name }}</strong>
-                <small>{{ exercise.targetRegions?.join(' · ') || exercise.muscleGroups.join(' · ') }}</small>
-                <span class="equipment-chips">
-                  @if (exercise.equipmentCategory) {
-                    <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
+          @for (group of exerciseOptionsByGroup(); track group.id) {
+            <section class="exercise-option-group">
+              <h3>{{ group.name }}</h3>
+              @for (region of group.regions; track region.name) {
+                <div class="exercise-option-region">
+                  <h4>{{ region.name || 'Outras regiões / sem região' }}</h4>
+                  @for (exercise of region.exercises; track exercise.id) {
+                    <button class="exercise-option" (click)="addExercise(exercise.id)">
+                      @if (exercise.imageDataUrl) {
+                        <img class="exercise-option-image" [src]="exercise.imageDataUrl" alt="" loading="lazy" />
+                      } @else {
+                        <span class="exercise-option-image exercise-option-placeholder" aria-hidden="true">🏋️</span>
+                      }
+                      <span class="exercise-option-copy">
+                        <strong>{{ exercise.name }}</strong>
+                        <small>{{ exercise.targetRegions?.join(' · ') || exercise.muscleGroups.join(' · ') }}</small>
+                        <span class="equipment-chips">
+                          @if (exercise.equipmentCategory) {
+                            <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
+                          }
+                          @if (exercise.equipment && exercise.equipment !== equipmentLabel(exercise.equipmentCategory)) {
+                            <span class="equipment-chip">{{ exercise.equipment }}</span>
+                          }
+                        </span>
+                      </span>
+                      <span aria-hidden="true">+</span>
+                    </button>
                   }
-                  @if (exercise.equipment && exercise.equipment !== equipmentLabel(exercise.equipmentCategory)) {
-                    <span class="equipment-chip">{{ exercise.equipment }}</span>
-                  }
-                </span>
-              </span>
-              <span>+</span>
-            </button>
+                </div>
+              }
+            </section>
           } @empty {
             <p>Nenhum exercício encontrado. Adicione-o primeiro na biblioteca.</p>
           }
@@ -416,6 +471,22 @@
     <button class="finish-button primary" [disabled]="busy()" (click)="finishWorkout(finishDialog)">
       {{ busy() ? 'Salvando...' : 'Finalizar treino' }}
     </button>
+    <button class="cancel-workout secondary" type="button" [disabled]="busy()"
+      (click)="cancelError.set(''); cancelDialog.showModal()">Cancelar treino</button>
+
+    <dialog #cancelDialog class="confirm-dialog" aria-labelledby="cancel-title">
+      <div class="dialog-content">
+        <h2 id="cancel-title">Cancelar treino?</h2>
+        <p>Este treino e suas fotos serão excluídos e não entrarão no histórico. Esta ação não pode ser desfeita.</p>
+        @if (cancelError()) { <p class="form-error" role="alert">{{ cancelError() }}</p> }
+        <div class="dialog-actions">
+          <button class="secondary" type="button" [disabled]="busy()" (click)="cancelDialog.close()">Continuar treino</button>
+          <button class="danger-button" type="button" [disabled]="busy()" (click)="cancelWorkout(cancelDialog)">
+            {{ busy() ? 'Cancelando...' : 'Sim, cancelar treino' }}
+          </button>
+        </div>
+      </div>
+    </dialog>
 
     <dialog #finishDialog class="confirm-dialog" aria-labelledby="finish-title">
       <div class="dialog-content">

@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Workout } from '../../core/models';
+import { Exercise, Workout } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { legacyTrainingGroups } from '../../core/seed-data';
+import { getDatabase } from '../../core/database';
 import { WorkoutPage } from './workout';
 
 describe('WorkoutPage catalog selection', () => {
@@ -44,6 +45,61 @@ describe('WorkoutPage catalog selection', () => {
     });
     await page.startWorkout();
     expect(start).toHaveBeenCalledWith('', ['group'], catalog);
+  });
+
+  it('initially shows the highest-priority catalog and lets the user change it', async () => {
+      store.catalogs.set([
+        { id: 'first', name: 'Primeiro', gymNames: [], exerciseIds: ['a'], order: 0, createdAt: '' },
+        { id: 'second', name: 'Segundo', gymNames: [], exerciseIds: ['b'], order: 1, createdAt: '' }
+      ]);
+      store.exercises.set([
+        { id: 'a', name: 'A', trainingGroupIds: ['group'], muscleGroups: ['chest'], movement: 'push' },
+        { id: 'b', name: 'B', trainingGroupIds: ['group'], muscleGroups: ['chest'], movement: 'push' }
+      ]);
+      const fixture = TestBed.createComponent(WorkoutPage);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('.selected-catalog')?.textContent).toContain('Primeiro');
+      expect(root.querySelector('.catalog-picker')).toBeNull();
+      (root.querySelector('[aria-label="Trocar catálogo"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const choices = root.querySelectorAll<HTMLButtonElement>('.catalog-option');
+      expect(choices.length).toBe(2);
+      choices[1].click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.selectedCatalog()).toBe('second');
+      expect(root.querySelector('.selected-catalog')?.textContent).toContain('Segundo');
+      expect(root.querySelector('.catalog-picker')).toBeNull();
+      expect(root.querySelector('.catalog-link')?.textContent).toContain('Gerenciar catálogos');
+  });
+
+  it('only offers groups represented by exercises in the selected catalog', async () => {
+    store.trainingGroups.update(groups => [...groups,
+      { id: 'back', name: 'Costas', regions: ['Dorsal'], createdAt: '' },
+      { id: 'legs', name: 'Pernas', regions: ['Quadríceps'], createdAt: '' }
+    ]);
+    store.exercises.set([
+      { id: 'chest', name: 'Supino', trainingGroupIds: ['group'], muscleGroups: ['chest'], movement: 'push' },
+      { id: 'row', name: 'Remada', trainingGroupIds: ['back'], muscleGroups: ['upper-back'], movement: 'pull' }
+    ]);
+    store.catalogs.set([
+      { id: 'first', name: 'Um', gymNames: [], exerciseIds: ['chest'], order: 0, createdAt: '' },
+      { id: 'second', name: 'Dois', gymNames: [], exerciseIds: ['row'], order: 1, createdAt: '' }
+    ]);
+    const fixture = TestBed.createComponent(WorkoutPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.availableGroups().map(group => group.name)).toEqual(['Peito']);
+    fixture.componentInstance.selectCatalog('second');
+    expect(fixture.componentInstance.availableGroups().map(group => group.name)).toEqual(['Costas']);
+    fixture.componentInstance.localWorkout.set({
+      id: 'active', gymId: '', catalogId: 'second', kind: 'strength', status: 'active',
+      trainingGroupIds: ['back', 'legs'], startedAt: '', updatedAt: '', exercises: [], note: '', imageIds: []
+    });
+    expect(fixture.componentInstance.activeTrainingGroups().map(group => group.name)).toEqual(['Costas']);
   });
 });
 
@@ -88,6 +144,7 @@ describe('WorkoutPage exercise entry', () => {
     expect(page.showExercisePicker()).toBeFalse();
     expect(page.localWorkout()?.exercises.length).toBe(1);
     expect(page.entryError()).toContain('Supino');
+    expect(page.expandedGroupIds().has('group')).toBeTrue();
     expect(show).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
   });
@@ -105,10 +162,84 @@ describe('WorkoutPage exercise entry', () => {
     await page.addExercise('row');
     const added = page.localWorkout()!.exercises[1];
     expect(page.expandedEntryId()).toBe(added.id);
+    expect(page.expandedGroupIds().has('back')).toBeTrue();
     expect(page.exerciseSections().map(section => [section.name, section.entries.map(item => item.entry.id)]))
       .toEqual([['Peito', ['entry']], ['Costas', [added.id]]]);
     page.openExercisePicker();
     expect(page.expandedEntryId()).toBe(added.id);
+  });
+
+  it('adds groups collapsed and expands their exercises only when requested', async () => {
+    store.trainingGroups.update(groups => [...groups,
+      { id: 'back', name: 'Costas', regions: ['Dorsal'], createdAt: '' }]);
+    spyOn(store, 'saveWorkout').and.resolveTo();
+    const fixture = TestBed.createComponent(WorkoutPage);
+    const component = fixture.componentInstance;
+    component.localWorkout.set(workout);
+    fixture.detectChanges();
+    await component.toggleActiveGroup('back');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const sections = root.querySelectorAll<HTMLElement>('.exercise-section');
+    expect(sections.length).toBe(2);
+    const back = sections[1];
+    const toggle = back.querySelector<HTMLButtonElement>('.exercise-section-toggle')!;
+    expect(back.getAttribute('aria-label')).toBe('Costas');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(back.querySelector('.empty-group')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(back.textContent).toContain('Nenhum exercício adicionado');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    component.toggleExerciseSection('back');
+    await component.toggleActiveGroup('back');
+    await component.toggleActiveGroup('back');
+    expect(component.expandedGroupIds().has('back')).toBeFalse();
+  });
+
+  it('groups picker options by muscle group and region, with images and search', () => {
+    const exercises: Exercise[] = [
+      { id: 'lower', name: 'Supino reto', trainingGroupIds: ['group'], targetRegions: ['Inferior'],
+        muscleGroups: ['chest'], movement: 'push' },
+      { id: 'upper-z', name: 'Supino inclinado', trainingGroupIds: ['group'], targetRegions: ['Superior'],
+        muscleGroups: ['chest'], movement: 'push', imageDataUrl: 'data:image/png;base64,AA==' },
+      { id: 'upper-a', name: 'Crucifixo', trainingGroupIds: ['group', 'back'], targetRegions: ['Superior', 'Dorsal'],
+        muscleGroups: ['chest'], movement: 'push' },
+      { id: 'none', name: 'Outro', trainingGroupIds: ['back'], targetRegions: [],
+        muscleGroups: ['upper-back'], movement: 'pull' },
+      { id: 'hidden', name: 'Fora do catálogo', trainingGroupIds: ['group'], targetRegions: ['Superior'],
+        muscleGroups: ['chest'], movement: 'push' }
+    ];
+    store.trainingGroups.update(groups => [...groups,
+      { id: 'back', name: 'Costas', regions: ['Dorsal'], createdAt: '' }]);
+    store.exercises.set(exercises);
+    store.catalogs.set([{
+      id: 'catalog', name: 'Treino', gymNames: [], exerciseIds: exercises.slice(0, 4).map(item => item.id),
+      order: 0, createdAt: ''
+    }]);
+    const fixture = TestBed.createComponent(WorkoutPage);
+    const component = fixture.componentInstance;
+    component.localWorkout.set({ ...workout, catalogId: 'catalog', trainingGroupIds: ['group', 'back'], exercises: [] });
+    component.showExercisePicker.set(true);
+    fixture.detectChanges();
+    const groups = component.exerciseOptionsByGroup();
+    expect(groups.map(group => group.name)).toEqual(['Costas', 'Peito']);
+    expect(groups[0].regions.map(region => [region.name, region.exercises.map(item => item.id)]))
+      .toEqual([['Dorsal', ['upper-a']], ['', ['none']]]);
+    expect(groups[1].regions.map(region => [region.name, region.exercises.map(item => item.id)]))
+      .toEqual([['Superior', ['upper-a', 'upper-z']], ['Inferior', ['lower']]]);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector<HTMLImageElement>('img.exercise-option-image')?.alt).toBe('');
+    expect(root.querySelector('img.exercise-option-image')?.getAttribute('src')).toContain('data:image/png');
+    expect(root.textContent).not.toContain('Fora do catálogo');
+    component.exerciseQuery.set('reto');
+    fixture.detectChanges();
+    expect(component.exerciseOptionsByGroup().map(group => group.name)).toEqual(['Peito']);
+    expect(root.querySelectorAll('.exercise-option').length).toBe(1);
+    expect(root.querySelector('.exercise-option-placeholder')).not.toBeNull();
   });
 
   it('shows the finish warning when a valid exercise leaves regions unworked', async () => {
@@ -129,7 +260,48 @@ describe('WorkoutPage exercise entry', () => {
       exercises: [{ ...workout.exercises[0], exerciseId: 'incline-dumbbell-press', maxWeight: 12 }]
     }]);
 
-    expect(page.exerciseHistory('catalog-incline-dumbbell-press')).toBe('Último: 3 séries · 12 kg');
+    expect(page.exerciseHistory('catalog-incline-dumbbell-press')).toEqual({
+      lastWeight: 12, lastSets: 3, lastDate: '2025-01-01', personalRecord: 12
+    });
+  });
+
+  it('calculates the last recorded load and PR from completed workouts and sets only', () => {
+    store.workouts.set([
+      { ...workout, id: 'old', status: 'completed', startedAt: '2025-01-01', endedAt: '2025-01-01',
+        exercises: [{ id: 'old-entry', exerciseId: 'exercise', note: '', sets: [
+          { id: 'done', weight: 50, reps: 8, completed: true },
+          { id: 'unfinished', weight: 500, reps: 8, completed: false }
+        ] }] },
+      { ...workout, id: 'recent', status: 'completed', startedAt: '2025-01-02', endedAt: '2025-01-02',
+        exercises: [{ id: 'recent-entry', exerciseId: 'exercise', note: '', sets: [], seriesCount: 2, maxWeight: 0 }] },
+      { ...workout, id: 'incomplete', status: 'completed', startedAt: '2025-01-03', endedAt: '2025-01-03',
+        exercises: [{ id: 'incomplete-entry', exerciseId: 'exercise', note: '', sets: [], seriesCount: null, maxWeight: 900 }] },
+      { ...workout, id: 'active', exercises: [
+        { id: 'active-entry', exerciseId: 'exercise', note: '', sets: [], seriesCount: 3, maxWeight: 1000 }
+      ] }
+    ]);
+    expect(page.exerciseHistory('exercise')).toEqual({
+      lastWeight: 0, lastSets: 2, lastDate: '2025-01-02', personalRecord: 50
+    });
+    expect(page.exerciseHistory('unseen').lastWeight).toBeNull();
+  });
+
+  it('shows last load and PR near the weight input in the active theme color', () => {
+    store.workouts.set([{ ...workout, id: 'past', status: 'completed', endedAt: '2025-01-01',
+      exercises: [{ ...workout.exercises[0], maxWeight: 20 }] }]);
+    const fixture = TestBed.createComponent(WorkoutPage);
+    const component = fixture.componentInstance;
+    component.localWorkout.set(workout);
+    component.expandedGroupIds.set(new Set(['group']));
+    component.expandedEntryId.set('entry');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const history = root.querySelector<HTMLElement>('.exercise-history')!;
+    expect(history.textContent).toContain('Último: 20 kg');
+    expect(history.textContent).toContain('Recorde (PR): 20 kg');
+    expect(root.querySelector('input[placeholder="Ex.: 20"]')).not.toBeNull();
+    history.style.setProperty('--red-bright', 'rgb(1, 2, 3)');
+    expect(getComputedStyle(history).color).toBe('rgb(1, 2, 3)');
   });
 
   it('keeps an active legacy workout group available in the group picker', () => {
@@ -145,7 +317,7 @@ describe('WorkoutPage exercise entry', () => {
     const fixture = TestBed.createComponent(WorkoutPage);
     fixture.componentInstance.localWorkout.set(workout);
     fixture.detectChanges();
-    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    const dialog = fixture.nativeElement.querySelector('dialog[aria-labelledby="finish-title"]') as HTMLDialogElement;
     const actions = dialog.querySelector('.dialog-actions') as HTMLElement;
     dialog.showModal();
     try {
@@ -155,6 +327,91 @@ describe('WorkoutPage exercise entry', () => {
     } finally {
       dialog.close();
       fixture.destroy();
+    }
+  });
+
+  it('offers cancellation in both locations, even with an incomplete exercise', () => {
+    const fixture = TestBed.createComponent(WorkoutPage);
+    fixture.componentInstance.localWorkout.set(workout);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const dialog = root.querySelector<HTMLDialogElement>('dialog[aria-labelledby="cancel-title"]')!;
+    const buttons = root.querySelectorAll<HTMLButtonElement>('button[aria-label="Cancelar treino"], button.cancel-workout');
+    expect(buttons.length).toBe(2);
+    buttons[0].click();
+    expect(dialog.open).toBeTrue();
+    expect(fixture.componentInstance.entryError()).toBe('');
+    dialog.close();
+    buttons[1].click();
+    expect(dialog.open).toBeTrue();
+    dialog.close();
+    fixture.destroy();
+  });
+
+  it('waits for pending saves before deleting a canceled workout and clears the timer', async () => {
+    let finishSave!: () => void;
+    const save = spyOn(store, 'saveWorkout').and.callFake(() => new Promise<void>(resolve => { finishSave = resolve; }));
+    const remove = spyOn(store, 'deleteWorkout').and.resolveTo();
+    const dialog = document.createElement('dialog');
+    spyOn(dialog, 'close');
+    jasmine.clock().install();
+    try {
+      const saving = page.commit();
+      page.queueSave();
+      const cancel = page.cancelWorkout(dialog);
+      await Promise.resolve();
+      expect(remove).not.toHaveBeenCalled();
+      await page.addExercise('exercise');
+      await page.commit();
+      page.queueSave();
+      expect(save).toHaveBeenCalledTimes(1);
+      finishSave();
+      await saving;
+      await cancel;
+      jasmine.clock().tick(400);
+      expect(remove).toHaveBeenCalledOnceWith(workout.id);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(page.localWorkout()).toBeNull();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('keeps the active workout and reports deletion failures', async () => {
+    spyOn(store, 'deleteWorkout').and.rejectWith(new Error('offline storage failed'));
+    spyOn(console, 'error');
+    const queueSave = spyOn(page, 'queueSave');
+    const dialog = document.createElement('dialog');
+    await page.cancelWorkout(dialog);
+    expect(page.localWorkout()).toBe(workout);
+    expect(page.cancelError()).toContain('Não foi possível cancelar');
+    expect(queueSave).toHaveBeenCalled();
+  });
+
+  it('deletes the canceled workout and its photos with sync tombstones', async () => {
+    const db = await getDatabase();
+    const canceled = { ...workout, id: 'cancel-test-workout', exercises: [], imageIds: ['cancel-test-image'] };
+    const imageId = canceled.imageIds[0];
+    try {
+      await store.saveWorkout(canceled);
+      await db.put('images', {
+        id: imageId, workoutId: canceled.id, name: 'photo', mimeType: 'image/png',
+        blob: new Blob(['image']), createdAt: ''
+      });
+      page.localWorkout.set(canceled);
+      const dialog = document.createElement('dialog');
+      spyOn(dialog, 'close');
+      await page.cancelWorkout(dialog);
+      expect(await db.get('workouts', canceled.id)).toBeUndefined();
+      expect(await db.get('images', imageId)).toBeUndefined();
+      expect((await db.get('syncQueue', `workout:${canceled.id}`))?.deleted).toBeTrue();
+      expect((await db.get('syncQueue', `image:${imageId}`))?.deleted).toBeTrue();
+      expect(store.completedWorkouts().some(item => item.id === canceled.id)).toBeFalse();
+    } finally {
+      await db.delete('workouts', canceled.id);
+      await db.delete('images', imageId);
+      await db.delete('syncQueue', `workout:${canceled.id}`);
+      await db.delete('syncQueue', `image:${imageId}`);
     }
   });
 });

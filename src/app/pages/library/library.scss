@@ -103,6 +103,27 @@ header {
   gap: 0.7rem;
 }
 
+.optional-setting {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+
+  input {
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  span {
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  small {
+    color: var(--muted);
+    font-weight: 400;
+  }
+}
+
 .two-columns,
 .form-actions {
   display: grid;
@@ -136,9 +157,9 @@ header {
   text-transform: capitalize;
 
   &.selected {
-    border-color: rgb(187 39 51 / 45%);
-    background: #3a2023;
-    color: #f0bdc2;
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--red-bright);
   }
 }
 
@@ -177,7 +198,7 @@ header {
   flex-shrink: 0;
   place-items: center;
   border-radius: 0.5rem;
-  background: #291b1e;
+  background: var(--accent-soft);
   color: var(--red-bright);
   font-weight: 900;
   text-transform: uppercase;
@@ -229,7 +250,7 @@ header {
 }
 
 .form-error {
-  color: #f07881;
+  color: var(--danger);
 }
 
 @media (min-width: 560px) {

@@ -163,7 +163,13 @@ test('social privacy and follows survive an existing-database upgrade', async ()
     let ownFeed = await (await request(server.origin, '/api/social/feed', upgradedAlice.cookie)).json();
     assert.ok(ownFeed.some(post => post.kind === 'catalog' && post.catalogId === shareId && post.catalogName === 'Treino'));
     assert.deepEqual(await (await request(server.origin, '/api/social/feed', bob.cookie)).json(), []);
-    assert.equal((await request(server.origin, '/api/catalog-shares/', upgradedAlice.cookie, 'POST', catalog)).status, 409);
+    const repeatedPublish = await request(server.origin, '/api/catalog-shares/', upgradedAlice.cookie, 'POST', catalog);
+    assert.equal(repeatedPublish.status, 200);
+    assert.equal((await repeatedPublish.json()).id, shareId);
+    const emptyCatalog = { catalog: { id: 'empty-catalog', name: 'Novo', gymNames: [], exerciseIds: [] }, exercises: [], groups: [] };
+    const emptyShare = await request(server.origin, '/api/catalog-shares/', upgradedAlice.cookie, 'POST', emptyCatalog);
+    assert.equal(emptyShare.status, 200);
+    assert.equal((await (await request(server.origin, `/api/catalog-shares/${(await emptyShare.json()).id}`, bob.cookie)).json()).content.exercises.length, 0);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}`)).status, 401);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}`, bob.cookie, 'PUT', catalog)).status, 404);
     assert.equal((await request(server.origin, `/api/catalog-shares/${shareId}/follow`, bob.cookie, 'POST')).status, 204);

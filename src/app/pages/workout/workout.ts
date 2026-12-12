@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, OnDestroy, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Exercise, isExerciseRecorded, Workout, WorkoutExercise } from '../../core/models';
+import { Exercise, isExerciseRecorded, TrainingGroup, Workout, WorkoutExercise } from '../../core/models';
 import { equipmentCategoryLabel } from '../../core/labels';
 import { previousCatalogExerciseId } from '../../core/exercise-catalog';
 import { WorkoutStore } from '../../core/workout-store.service';
@@ -25,6 +25,7 @@ export class WorkoutPage implements OnDestroy {
   });
   readonly sessionMode = signal<'strength' | 'cardio'>('strength');
   readonly selectedCatalog = signal('');
+  readonly showCatalogPicker = signal(false);
   readonly catalog = computed(() =>
     this.store.catalogs().find(item => item.id === this.selectedCatalog())
   );
@@ -55,9 +56,13 @@ export class WorkoutPage implements OnDestroy {
   readonly quickError = signal('');
   readonly entryError = signal('');
   readonly expandedEntryId = signal<string | null>(null);
+  readonly expandedGroupIds = signal<Set<string>>(new Set());
   readonly startError = signal('');
+  readonly cancelError = signal('');
   private initializedSelection = false;
+  private canceling = false;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly pendingSaves = new Set<Promise<void>>();
 
   readonly activeTrainingGroups = computed(() => {
     const workout = this.localWorkout();
@@ -69,7 +74,7 @@ export class WorkoutPage implements OnDestroy {
     );
     for (const id of this.localWorkout()?.trainingGroupIds ?? []) {
       const group = this.store.trainingGroup(id);
-      if (group && !groups.some((item) => item.id === id)) {
+      if (group && (!workout?.catalogId || exerciseGroups.has(id)) && !groups.some((item) => item.id === id)) {
         groups.push(group);
       }
     }
@@ -89,16 +94,47 @@ export class WorkoutPage implements OnDestroy {
     });
   });
 
+  readonly exerciseOptionsByGroup = computed(() => {
+    const selected = this.localWorkout()?.trainingGroupIds ?? [];
+    const groups = new Map<string, { group?: TrainingGroup; regions: Map<string, Exercise[]> }>();
+    for (const exercise of this.filteredExercises()) {
+      const ids = (exercise.trainingGroupIds ?? []).filter(id => !selected.length || selected.includes(id));
+      const matches = ids.map(id => this.store.trainingGroup(id)).filter((group): group is TrainingGroup => !!group);
+      for (const group of matches.length ? matches : [undefined]) {
+        const key = group?.id ?? '';
+        if (!groups.has(key)) groups.set(key, { group, regions: new Map() });
+        const regions = groups.get(key)!.regions;
+        const region = group?.regions.find(name => exercise.targetRegions?.includes(name)) ?? '';
+        if (!regions.has(region)) regions.set(region, []);
+        regions.get(region)!.push(exercise);
+      }
+    }
+    return [...groups.entries()].map(([id, section]) => ({
+      id,
+      name: section.group?.name ?? 'Sem grupo',
+      regions: [...section.regions.entries()].sort(([a], [b]) => {
+        const order = section.group?.regions ?? [];
+        return (a ? order.indexOf(a) : order.length) - (b ? order.indexOf(b) : order.length);
+      }).map(([name, exercises]) => ({
+        name, exercises: exercises.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      }))
+    })).sort((a, b) => a.id === '' ? 1 : b.id === '' ? -1 : a.name.localeCompare(b.name, 'pt-BR'));
+  });
+
   readonly recordedExercises = computed(() =>
     (this.localWorkout()?.exercises ?? []).filter(isExerciseRecorded).length
   );
   readonly exerciseSections = computed(() => {
     const sections = new Map<string, { id: string; name: string; entries: { entry: WorkoutExercise; index: number }[] }>();
-    for (const [index, entry] of (this.localWorkout()?.exercises ?? []).entries()) {
-      const exercise = this.store.workoutExercise(entry);
-      const group = exercise?.trainingGroupIds?.map(id => this.store.trainingGroup(id)).find(Boolean);
-      const id = group?.id ?? '';
-      if (!sections.has(id)) sections.set(id, { id, name: group?.name ?? 'Sem grupo', entries: [] });
+    const workout = this.localWorkout();
+    if (!workout) return [];
+    for (const id of workout.trainingGroupIds ?? []) {
+      const group = this.store.trainingGroup(id);
+      if (group) sections.set(id, { id, name: group.name, entries: [] });
+    }
+    for (const [index, entry] of workout.exercises.entries()) {
+      const id = this.entryGroupId(entry, workout);
+      if (!sections.has(id)) sections.set(id, { id, name: this.store.trainingGroup(id)?.name ?? 'Sem grupo', entries: [] });
       sections.get(id)!.entries.push({ entry, index });
     }
     return [...sections.values()];
@@ -131,6 +167,8 @@ export class WorkoutPage implements OnDestroy {
         }
         this.localWorkout.set(restored);
         this.expandedEntryId.set(restored.exercises.at(-1)?.id ?? null);
+        const lastEntry = restored.exercises.at(-1);
+        this.expandedGroupIds.set(new Set(lastEntry ? [this.entryGroupId(lastEntry, restored)] : []));
         this.selectedCatalog.set(active.catalogId ?? '');
         this.selectedTrainingGroups.set(new Set(active.trainingGroupIds ?? []));
         void this.loadImages(active.id);
@@ -155,6 +193,7 @@ export class WorkoutPage implements OnDestroy {
 
   selectCatalog(catalogId: string): void {
     this.selectedCatalog.set(catalogId);
+    this.showCatalogPicker.set(false);
     this.startError.set('');
     const groups = this.availableGroups();
     this.selectedTrainingGroups.set(new Set(groups[0] ? [groups[0].id] : []));
@@ -216,9 +255,28 @@ export class WorkoutPage implements OnDestroy {
       current.delete(groupId);
     } else {
       current.add(groupId);
+      this.expandedGroupIds.update(groups => {
+        const next = new Set(groups);
+        next.delete(groupId);
+        return next;
+      });
     }
     this.localWorkout.set({ ...workout, trainingGroupIds: [...current] });
     await this.commit();
+  }
+
+  toggleExerciseSection(groupId: string): void {
+    this.expandedGroupIds.update(current => {
+      const next = new Set(current);
+      if (next.has(groupId)) next.delete(groupId); else next.add(groupId);
+      return next;
+    });
+  }
+
+  private entryGroupId(entry: WorkoutExercise, workout: Workout): string {
+    const ids = this.store.workoutExercise(entry)?.trainingGroupIds ?? [];
+    return ids.find(id => workout.trainingGroupIds?.includes(id) && this.store.trainingGroup(id)) ??
+      ids.find(id => this.store.trainingGroup(id)) ?? '';
   }
 
   openQuickExercise(): void {
@@ -271,12 +329,14 @@ export class WorkoutPage implements OnDestroy {
 
   async addExercise(exerciseId: string): Promise<void> {
     const workout = this.localWorkout();
-    if (!workout || !this.entriesComplete()) {
+    if (!workout || this.canceling || !this.entriesComplete()) {
       return;
     }
     const updated = this.store.addWorkoutExercise(workout, exerciseId);
     this.localWorkout.set(updated);
-    this.expandedEntryId.set(updated.exercises.at(-1)?.id ?? null);
+    const added = updated.exercises.at(-1);
+    this.expandedEntryId.set(added?.id ?? null);
+    if (added) this.expandedGroupIds.update(groups => new Set([...groups, this.entryGroupId(added, updated)]));
     this.showExercisePicker.set(false);
     this.exerciseQuery.set('');
     await this.commit();
@@ -322,16 +382,54 @@ export class WorkoutPage implements OnDestroy {
   }
 
   queueSave(): void {
+    if (this.canceling) return;
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.commit(), 350);
   }
 
   async commit(): Promise<void> {
     clearTimeout(this.saveTimer);
+    if (this.canceling) return;
     const workout = this.localWorkout();
     if (workout) {
-      await this.store.saveWorkout(workout);
+      const save = this.store.saveWorkout(workout);
+      this.pendingSaves.add(save);
+      try {
+        await save;
+      } finally {
+        this.pendingSaves.delete(save);
+      }
     }
+  }
+
+  async cancelWorkout(dialog: HTMLDialogElement): Promise<void> {
+    const workout = this.localWorkout();
+    if (!workout || this.busy()) return;
+    this.busy.set(true);
+    this.canceling = true;
+    this.cancelError.set('');
+    clearTimeout(this.saveTimer);
+    try {
+      const pending = await Promise.allSettled([...this.pendingSaves]);
+      for (const result of pending) {
+        if (result.status === 'rejected') console.error('Não foi possível salvar o treino antes do cancelamento.', result.reason);
+      }
+      await this.store.deleteWorkout(workout.id);
+      this.imageLoadVersion++;
+      this.clearImageUrls();
+      this.localWorkout.set(null);
+      dialog.close();
+    } catch (error) {
+      console.error('Não foi possível cancelar o treino.', error);
+      this.cancelError.set('Não foi possível cancelar o treino. Tente novamente.');
+      this.canceling = false;
+      if (this.localWorkout()) this.queueSave();
+      return;
+    } finally {
+      this.canceling = false;
+      this.busy.set(false);
+    }
+    await this.router.navigateByUrl('/');
   }
 
   async finishWorkout(dialog: HTMLDialogElement): Promise<void> {
@@ -382,22 +480,32 @@ export class WorkoutPage implements OnDestroy {
     }
   }
 
-  exerciseHistory(exerciseId: string): string {
+  exerciseHistory(exerciseId: string): {
+    lastWeight: number | null; lastSets: number | null; lastDate: string | null; personalRecord: number | null;
+  } {
     const previousId = previousCatalogExerciseId(exerciseId);
-    for (const workout of this.store.completedWorkouts()) {
-      const entry = workout.exercises.find((candidate) => candidate.exerciseId === exerciseId) ??
-        workout.exercises.find((candidate) => previousId && candidate.exerciseId === previousId);
-      if (entry?.seriesCount != null && entry.maxWeight != null) {
-        return `Último: ${entry.seriesCount} séries · ${entry.maxWeight} kg`;
-      }
-      if (entry?.sets.length) {
-        const best = entry.sets.reduce((current, next) =>
-          next.weight > current.weight ? next : current
-        );
-        return `Último: ${best.weight || '—'} kg × ${best.reps}`;
+    const result: { lastWeight: number | null; lastSets: number | null; lastDate: string | null; personalRecord: number | null } = {
+      lastWeight: null, lastSets: null, lastDate: null, personalRecord: null
+    };
+    const workouts = [...this.store.completedWorkouts()].sort((a, b) =>
+      (b.endedAt ?? b.startedAt).localeCompare(a.endedAt ?? a.startedAt));
+    for (const workout of workouts) {
+      for (const entry of [...workout.exercises].reverse()) {
+        if ((entry.exerciseId !== exerciseId && entry.exerciseId !== previousId) || !isExerciseRecorded(entry)) continue;
+        const completedSets = entry.sets.filter(set => set.completed && Number.isFinite(set.weight) && set.weight >= 0);
+        const weight = entry.maxWeight != null ? entry.maxWeight :
+          completedSets.length ? Math.max(...completedSets.map(set => set.weight)) : null;
+        if (weight === null) continue;
+        if (result.lastWeight === null) {
+          result.lastWeight = weight;
+          result.lastSets = entry.seriesCount ?? completedSets.length;
+          const date = workout.endedAt ?? workout.startedAt;
+          result.lastDate = Number.isFinite(Date.parse(date)) ? date : null;
+        }
+        result.personalRecord = result.personalRecord === null ? weight : Math.max(result.personalRecord, weight);
       }
     }
-    return 'Primeiro registro deste exercício';
+    return result;
   }
 
   trainingGroupName(): string {
@@ -420,6 +528,8 @@ export class WorkoutPage implements OnDestroy {
     }
     this.entryError.set(`Preencha séries e carga máxima de ${this.store.workoutExerciseName(invalid)} ou remova o exercício.`);
     this.expandedEntryId.set(invalid.id);
+    const workout = this.localWorkout();
+    if (workout) this.expandedGroupIds.update(groups => new Set([...groups, this.entryGroupId(invalid, workout)]));
     return false;
   }
 

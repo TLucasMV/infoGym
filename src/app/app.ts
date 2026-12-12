@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -7,6 +7,8 @@ import { SyncService } from './core/sync.service';
 import { WorkoutStore } from './core/workout-store.service';
 import { InstallGuideService } from './core/install-guide.service';
 import { LoadingIndicator } from './shared/loading-indicator';
+import { weeklyStreak } from './core/weekly-streak';
+import { ThemeService } from './core/theme.service';
 
 @Component({
   selector: 'app-root',
@@ -18,6 +20,19 @@ export class App {
   readonly store = inject(WorkoutStore);
   readonly sync = inject(SyncService);
   readonly installGuide = inject(InstallGuideService);
+  readonly streak = computed(() => weeklyStreak(this.store.completedWorkouts()));
+  readonly syncIndicator = computed(() => {
+    if (!this.sync.online()) return { status: 'disconnected', label: 'Offline. Os dados ficam neste aparelho.' };
+    if (this.sync.initializing()) return { status: 'pending', label: 'Conectando à conta.' };
+    if (this.sync.state() === 'error') return { status: 'disconnected', label: 'Erro de sincronização. Abra a conta para detalhes.' };
+    if (!this.sync.configured || !this.sync.userName()) {
+      return { status: 'disconnected', label: 'Sincronização indisponível. Os dados ficam neste aparelho.' };
+    }
+    if (this.sync.state() !== 'synced' || this.sync.queuedCount()) {
+      return { status: 'pending', label: 'Sincronização em andamento ou pendente.' };
+    }
+    return { status: 'synced', label: 'Sincronizado.' };
+  });
   private readonly updates = inject(SwUpdate);
   private readonly router = inject(Router);
   readonly updateReady = signal(false);
@@ -28,6 +43,7 @@ export class App {
   private failedUrl = '';
 
   constructor() {
+    inject(ThemeService);
     if (this.updates.isEnabled) {
       this.updates.versionUpdates.pipe(takeUntilDestroyed()).subscribe((event) => {
         if (event.type === 'VERSION_READY') {

@@ -449,6 +449,9 @@ export class WorkoutStore {
     optional?: boolean;
   } | undefined {
     const missing = this.missingWorkoutRegions(workout);
+    const lastRecorded = [...workout.exercises].reverse().find(isExerciseRecorded);
+    const currentGroups = new Set(lastRecorded ? this.workoutExercise(lastRecorded)?.trainingGroupIds ?? [] : []);
+    missing.sort((a, b) => Number(currentGroups.has(b.group.id)) - Number(currentGroups.has(a.group.id)));
     const used = new Set(workout.exercises.map((entry) => entry.exerciseId));
     const optional = new Set(this.catalogs().find(item => item.id === workout.catalogId)?.optionalExerciseIds ?? []);
     const candidates = this.exercisesForWorkout(workout);
@@ -626,11 +629,11 @@ export class WorkoutStore {
     return catalog;
   }
 
-  async saveExercise(exercise: Exercise): Promise<void> {
+  async saveExercise(exercise: Exercise, catalogPreference?: { catalogId: string; optional: boolean }): Promise<void> {
     const name = exercise.name.trim();
     if (!name) throw new Error('Informe o nome do exercício.');
     const db = await getDatabase();
-    const tx = db.transaction(['exercises', 'workouts', 'syncQueue'], 'readwrite');
+    const tx = db.transaction(['exercises', 'workouts', 'catalogs', 'syncQueue'], 'readwrite');
     const previous = await tx.objectStore('exercises').get(exercise.id);
     if (!previous) {
       await tx.done;
@@ -639,6 +642,11 @@ export class WorkoutStore {
     if (previous.followedShareId) {
       await tx.done;
       throw new Error('Este exercício pertence a um catálogo acompanhado.');
+    }
+    const catalog = catalogPreference ? await tx.objectStore('catalogs').get(catalogPreference.catalogId) : undefined;
+    if (catalogPreference && (!catalog || catalog.followedShareId || !catalog.exerciseIds.includes(exercise.id))) {
+      await tx.done;
+      throw new Error('Este exercício não pertence a um catálogo editável.');
     }
     const pendingExercise = await tx.objectStore('syncQueue').get(`exercise:${exercise.id}`);
 
@@ -665,6 +673,15 @@ export class WorkoutStore {
       createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(),
       previousExercise: pendingExercise ? pendingExercise.previousExercise : previous
     });
+    if (catalog && catalogPreference && (catalog.optionalExerciseIds?.includes(exercise.id) ?? false) !== catalogPreference.optional) {
+      const optional = new Set(catalog.optionalExerciseIds ?? []);
+      if (catalogPreference.optional) optional.add(exercise.id); else optional.delete(exercise.id);
+      const { optionalExerciseIds: _, ...rest } = catalog;
+      const updated = optional.size ? { ...rest, optionalExerciseIds: [...optional] } : rest;
+      await tx.objectStore('catalogs').put(updated);
+      const pending = await tx.objectStore('syncQueue').get(`catalog:${catalog.id}`);
+      await tx.objectStore('syncQueue').put(catalogSyncChange(updated, catalog, pending));
+    }
     await tx.done;
     await this.refresh();
     this.revision.update(value => value + 1);

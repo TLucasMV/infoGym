@@ -7,13 +7,46 @@
   --text: #f3f2f3;
   --muted: #9a979d;
   --red: #ad3518;
-  --red-dark: #542010;
+  --red-dark: color-mix(in srgb, var(--red) 18%, var(--surface));
   --red-bright: #ff9760;
+  --on-accent: #fff;
+  --accent-soft: color-mix(in srgb, var(--red) 14%, var(--surface));
+  --accent-border: color-mix(in srgb, var(--red) 50%, var(--border));
+  --input-background: #141416;
   --green: #54c990;
+  --danger: #f07881;
+  --warning: #e4ba45;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: var(--background);
   color: var(--text);
 }
+
+:root[data-theme-palette='iron'] { --red: #2456aa; --red-bright: #8dbbff; }
+:root[data-theme-palette='violet'] { --red: #6940ac; --red-bright: #c6a9ff; }
+:root[data-theme-palette='crimson'] { --red: #a12e45; --red-bright: #ff9cab; }
+:root[data-theme-palette='nuclear'] { --red: #caff38; --red-bright: #caff38; --on-accent: #1b2600; }
+:root[data-theme-palette='toxic'] { --red: #40f79a; --red-bright: #40f79a; --on-accent: #00361b; }
+
+:root[data-theme-mode='light'] {
+  color-scheme: light;
+  --background: #f5f6f7;
+  --surface: #fff;
+  --surface-raised: #f0f2f4;
+  --border: #cdd1d6;
+  --text: #191c20;
+  --muted: #555d66;
+  --input-background: #fff;
+  --red-bright: #a02f10;
+  --green: #167546;
+  --danger: #ad2033;
+  --warning: #805500;
+}
+
+:root[data-theme-mode='light'][data-theme-palette='iron'] { --red-bright: #244d95; }
+:root[data-theme-mode='light'][data-theme-palette='violet'] { --red-bright: #603b9e; }
+:root[data-theme-mode='light'][data-theme-palette='crimson'] { --red-bright: #962c40; }
+:root[data-theme-mode='light'][data-theme-palette='nuclear'] { --red: #476b00; --red-bright: #476b00; --on-accent: #fff; }
+:root[data-theme-mode='light'][data-theme-palette='toxic'] { --red: #006c3a; --red-bright: #006c3a; --on-accent: #fff; }
 
 * {
   box-sizing: border-box;
@@ -83,9 +116,9 @@ p {
   align-items: center;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid #70402c;
+  border: 1px solid var(--accent-border);
   border-radius: 0.75rem;
-  background: linear-gradient(135deg, #302019, #18181b);
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface));
   color: var(--text);
   font-size: 0.85rem;
   font-weight: 700;
@@ -95,7 +128,7 @@ p {
   flex: 0 0 1.15rem;
   width: 1.15rem;
   height: 1.15rem;
-  border: 2px solid rgb(255 151 96 / 25%);
+  border: 2px solid var(--accent-border);
   border-top-color: var(--red-bright);
   border-radius: 50%;
   animation: loading-spin 0.8s linear infinite;
@@ -125,7 +158,7 @@ p {
 .equipment-chip {
   display: inline-block;
   padding: 0.2rem 0.4rem;
-  border: 1px solid #70402c;
+  border: 1px solid var(--accent-border);
   border-radius: 0.35rem;
   color: var(--red-bright);
   font-size: 0.64rem;
@@ -145,9 +178,9 @@ p {
 }
 
 .primary {
-  border: 1px solid #bd303c;
+  border: 1px solid var(--red);
   background: var(--red);
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: none;
 }
 
@@ -188,13 +221,13 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 0.55rem;
   outline: none;
-  background: #141416;
+  background: var(--input-background);
   color: var(--text);
   transition: border-color 140ms ease, box-shadow 140ms ease;
 
   &:focus {
     border-color: var(--red);
-    box-shadow: 0 0 0 3px rgb(137 25 35 / 15%);
+    box-shadow: 0 0 0 3px var(--accent-soft);
   }
 }
 
@@ -212,7 +245,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: #625b62;
+  color: var(--muted);
 }
 
 .empty-state {
@@ -221,7 +254,7 @@ textarea::placeholder {
   padding: 1rem;
   border: 1px dashed var(--border);
   border-radius: 0.65rem;
-  background: rgb(255 255 255 / 1%);
+  background: var(--surface);
 
   strong {
     font-size: 0.85rem;
@@ -243,7 +276,7 @@ textarea::placeholder {
   padding: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid #70402c;
+  border: 1px solid var(--accent-border);
   border-radius: 1rem;
   background: var(--surface);
   color: var(--text);

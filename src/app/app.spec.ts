@@ -36,11 +36,35 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(compiled.querySelector('.brand')?.textContent).toContain('BORA FRANGO!');
-    expect(compiled.querySelectorAll('.bottom-nav a').length).toBe(5);
+    expect(compiled.querySelector('.brand')?.getAttribute('href')).toBe('/');
+    expect(compiled.querySelector('.streak')?.getAttribute('aria-label')).toBe('Sequência semanal: 0 semanas');
+    expect(compiled.querySelectorAll('.bottom-nav a').length).toBe(3);
+    expect(compiled.querySelector('.bottom-nav a[href="/"]')).toBeNull();
+    expect(compiled.querySelector('.bottom-nav a[href="/settings"]')).toBeNull();
+    expect(compiled.querySelector('.bottom-nav a[href="/library"]')?.textContent).toContain('Catálogos');
     expect(compiled.querySelector('.bottom-nav a[href="/social"]')).toBeNull();
   });
 
-  it('shows startup, offline and synchronization status without showing premature content', async () => {
+  it('shows the signed-in account name, avatar and settings shortcut in the header', () => {
+    const sync = TestBed.inject(SyncService);
+    spyOn(TestBed.inject(WorkoutStore), 'initialize').and.resolveTo();
+    spyOn(sync, 'initialize').and.resolveTo();
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.login-link')?.getAttribute('href')).toBe('/login');
+
+    sync.userName.set('Ana Silva');
+    fixture.detectChanges();
+    const profile = fixture.nativeElement.querySelector('.profile-link') as HTMLElement;
+    expect(profile.getAttribute('href')).toBe('/settings');
+    expect(profile.getAttribute('aria-label')).toContain('Ana Silva');
+    expect(profile.querySelector('.profile-avatar')?.textContent).toContain('A');
+    expect(profile.querySelector('.profile-name')?.textContent).toContain('Ana Silva');
+    expect(profile.querySelector('svg')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.login-link')).toBeNull();
+  });
+
+  it('shows startup status without showing premature content', async () => {
     const store = TestBed.inject(WorkoutStore);
     const sync = TestBed.inject(SyncService);
     let finish!: () => void;
@@ -52,7 +76,8 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('router-outlet')).toBeNull();
     sync.online.set(false);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Você está offline');
+    expect(fixture.nativeElement.querySelector('.sync-badge').getAttribute('aria-label')).toContain('Offline');
+    expect(fixture.nativeElement.querySelector('.connection-notice')).toBeNull();
     store.ready.set(true);
     sync.online.set(true);
     sync.initializing.set(false);
@@ -63,8 +88,61 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.connection-notice')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.sync-badge').textContent).toContain('Sincronizando');
+    expect(fixture.nativeElement.querySelector('.sync-badge').classList).toContain('pending');
+    expect(fixture.nativeElement.querySelector('.sync-badge').getAttribute('aria-label')).toContain('Sincronização');
     expect(fixture.nativeElement.querySelector('router-outlet')).not.toBeNull();
+  });
+
+  it('shows an accessible Wi-Fi state without claiming unsynced data is synced', () => {
+    const sync = TestBed.inject(SyncService);
+    spyOn(TestBed.inject(WorkoutStore), 'initialize').and.resolveTo();
+    spyOn(sync, 'initialize').and.resolveTo();
+    const fixture = TestBed.createComponent(App);
+    sync.online.set(true);
+    sync.initializing.set(true);
+    fixture.detectChanges();
+    const badge = fixture.nativeElement.querySelector('.sync-badge') as HTMLElement;
+    expect(badge.classList).toContain('pending');
+    expect(badge.getAttribute('aria-label')).toContain('Conectando');
+    expect(badge.textContent?.trim()).toBe('');
+    expect(badge.getAttribute('href')).toBe('/settings');
+
+    sync.initializing.set(false);
+    sync.state.set('local');
+    fixture.detectChanges();
+    expect(badge.classList).toContain('disconnected');
+    expect(badge.getAttribute('aria-label')).toContain('indisponível');
+    expect(badge.querySelectorAll('path').length).toBe(2);
+
+    sync.configured = true;
+    sync.userName.set('Teste');
+    sync.state.set('error');
+    fixture.detectChanges();
+    expect(badge.classList).toContain('disconnected');
+    expect(badge.getAttribute('aria-label')).toContain('Erro');
+
+    sync.state.set('syncing');
+    fixture.detectChanges();
+    expect(badge.classList).toContain('pending');
+    expect(badge.querySelectorAll('path').length).toBe(1);
+
+    sync.state.set('synced');
+    sync.queuedCount.set(2);
+    fixture.detectChanges();
+    expect(badge.classList).toContain('pending');
+    expect(badge.getAttribute('aria-label')).toContain('pendente');
+
+    sync.queuedCount.set(0);
+    fixture.detectChanges();
+    expect(badge.classList).not.toContain('pending');
+    expect(badge.classList).not.toContain('disconnected');
+    expect(badge.getAttribute('aria-label')).toBe('Sincronizado.');
+
+    sync.online.set(false);
+    fixture.detectChanges();
+    expect(badge.classList).toContain('disconnected');
+    expect(badge.getAttribute('aria-label')).toContain('Offline');
+    expect(badge.querySelectorAll('path').length).toBe(2);
   });
 
   it('offers an update only when a new version is ready', () => {

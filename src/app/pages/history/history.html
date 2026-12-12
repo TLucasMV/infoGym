@@ -15,14 +15,11 @@
       />
     </label>
     <label>
-      Catálogo ou academia anterior
-      <select [ngModel]="gymFilter()" (ngModelChange)="gymFilter.set($event)">
+      Catálogo
+      <select [ngModel]="catalogFilter()" (ngModelChange)="catalogFilter.set($event)">
         <option value="">Todos os treinos</option>
         @for (catalog of store.catalogs(); track catalog.id) {
-          <option [value]="'catalog:' + catalog.id">{{ catalog.name }}</option>
-        }
-        @for (gym of store.gyms(); track gym.id) {
-          <option [value]="'gym:' + gym.id">{{ gym.name }} (anterior)</option>
+          <option [value]="catalog.id">{{ catalog.name }}</option>
         }
       </select>
     </label>
@@ -77,7 +74,6 @@
                 </div>
               } @else {
                 <div class="metrics">
-                  <span><small>Duração</small><strong>{{ duration(workout) }}</strong></span>
                   @if (hasDetailedVolume(workout)) {
                     <span><small>Volume total</small><strong>{{ volume(workout) | number:'1.0-0' }} kg</strong></span>
                   }

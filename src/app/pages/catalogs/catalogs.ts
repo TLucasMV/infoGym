@@ -1,10 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ExerciseCatalog } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { catalogTemplate, ImportedExercise, readCatalogWorkbook } from '../../core/catalog-import';
-import { CatalogShareService } from '../../core/catalog-share.service';
 import { SyncService } from '../../core/sync.service';
 import { equipmentCategoryLabel } from '../../core/labels';
 import { LoadingIndicator } from '../../shared/loading-indicator';
@@ -19,7 +18,7 @@ import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
 export class CatalogsPage {
   readonly store = inject(WorkoutStore);
   readonly sync = inject(SyncService);
-  private readonly shares = inject(CatalogShareService);
+  private readonly router = inject(Router);
   readonly editing = signal<ExerciseCatalog | null>(null);
   readonly creating = signal(false);
   readonly name = signal('');
@@ -32,7 +31,6 @@ export class CatalogsPage {
   readonly hasUnclassified = computed(() => this.imported().some(row => row.selected && !row.exercise.muscleGroups.length));
   readonly gifIndex = signal<number | null>(null);
   readonly gifWorking = signal(false);
-  readonly unpublishing = signal<string | null>(null);
   readonly equipmentLabel = equipmentCategoryLabel;
   create(): void {
     this.editing.set(null);
@@ -126,8 +124,8 @@ export class CatalogsPage {
       this.error.set('');
       try {
         const rows = await readCatalogWorkbook(file, this.store.selectableTrainingGroups(), this.store.exercises());
-        this.create();
-        this.name.set(file.name.replace(/\.xlsx$/i, ''));
+        if (!this.name().trim()) this.name.set(file.name.replace(/\.xlsx$/i, ''));
+        this.gifIndex.set(null);
         this.imported.set(rows.map(exercise => ({ exercise, selected: true })));
       } catch (error) {
         this.error.set(error instanceof Error ? error.message : 'Não foi possível importar a planilha.');
@@ -170,36 +168,28 @@ export class CatalogsPage {
     }
   }
 
-  async publish(catalog: ExerciseCatalog): Promise<void> {
+  async share(catalog: ExerciseCatalog): Promise<void> {
     if (this.busy()) return;
     if (!this.sync.userName() || !this.sync.online()) {
-      this.error.set('Entre na sua conta e conecte-se à internet para publicar.');
+      this.error.set('Entre na sua conta e conecte-se à internet para compartilhar.');
       return;
     }
-    this.busyMessage.set('Publicando catálogo...');
+    this.busyMessage.set('Preparando compartilhamento...');
     this.busy.set(true);
     this.error.set('');
     try {
-      await this.shares.publish(catalog);
+      if (!catalog.publishedShareId) await this.sync.syncNow();
+      const current = this.store.catalogs().find(item => item.id === catalog.id);
+      if (!current?.publishedShareId) {
+        this.error.set(this.sync.error() || 'O catálogo ainda está sincronizando. Tente novamente em instantes.');
+        return;
+      }
+      if (!await this.router.navigate(['/shared', current.publishedShareId])) {
+        throw new Error('Não foi possível abrir o link do catálogo.');
+      }
     } catch (error) {
-      console.error('Não foi possível publicar o catálogo.', error);
-      this.error.set(error instanceof Error ? error.message : 'Não foi possível publicar o catálogo.');
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  async unpublish(catalog: ExerciseCatalog): Promise<void> {
-    if (this.busy()) return;
-    this.busyMessage.set('Despublicando catálogo...');
-    this.busy.set(true);
-    this.error.set('');
-    try {
-      await this.shares.unpublish(catalog);
-      this.unpublishing.set(null);
-    } catch (error) {
-      console.error('Não foi possível despublicar o catálogo.', error);
-      this.error.set(error instanceof Error ? error.message : 'Não foi possível despublicar o catálogo.');
+      console.error('Não foi possível compartilhar o catálogo.', error);
+      this.error.set(error instanceof Error ? error.message : 'Não foi possível compartilhar o catálogo.');
     } finally {
       this.busy.set(false);
     }

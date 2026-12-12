@@ -54,7 +54,7 @@ import { broaderExerciseSearch, GifResult, rankExerciseResults } from './exercis
   styles: [`
     .gif-picker { display: grid; gap: .6rem; }
     .gif-picker p { margin: 0; color: var(--muted); font-size: .75rem; }
-    .gif-picker .gif-error { color: #f07881; }
+    .gif-picker .gif-error { color: var(--danger); }
     .gif-search { display: flex; flex-wrap: wrap; gap: .5rem; }
     .gif-search input { flex: 1 1 10rem; min-width: 0; }
     .gif-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }

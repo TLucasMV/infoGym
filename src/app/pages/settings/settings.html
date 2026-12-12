@@ -1,27 +1,17 @@
 <section class="settings-page">
   <header>
-    <span class="eyebrow">FUNCIONA OFFLINE</span>
-    <h1>Armazenamento e sincronização</h1>
-    <p>Cada treino é salvo neste aparelho antes de o Bora Frango! tentar enviá-lo.</p>
+    <h1>Conta</h1>
   </header>
 
   <section class="panel account-card">
     <div class="status-icon" [class.connected]="sync.userName()">IG</div>
     <div class="account-copy">
       <h2>{{ sync.userName() || 'Modo local do aparelho' }}</h2>
-      <p>
-        @if (sync.userName()) {
-          Os treinos e fotos estão vinculados a esta conta do Google.
-        } @else if (sync.initializing()) {
-          Verificando a conexão com sua conta.
-        } @else if (sync.state() === 'error') {
-          Não foi possível verificar sua conta. Tente conectar novamente abaixo.
-        } @else if (!sync.configured) {
-          Seus dados estão seguros neste aparelho. A sincronização será ativada em uma próxima etapa.
-        } @else {
-          Entre com o Google para enviar os treinos e fotos pendentes.
-        }
-      </p>
+      @if (sync.initializing()) {
+        <p>Verificando a conexão com sua conta.</p>
+      } @else if (!sync.userName() && sync.configured) {
+        <p>Entre com o Google para enviar os treinos e fotos pendentes.</p>
+      }
     </div>
     @if (sync.configured && !sync.userName()) {
       <button class="primary" [disabled]="busy()" (click)="signIn()">
@@ -33,24 +23,26 @@
   </section>
 
   <section class="panel sync-card">
-    <div class="section-title">
-      <div>
-        <span class="eyebrow">STATUS DA SINCRONIZAÇÃO</span>
-        <h2>{{ sync.online() ? 'Internet disponível' : 'Modo offline' }}</h2>
-      </div>
-      <span class="online-dot" [class.offline]="!sync.online()"></span>
-    </div>
-    <div class="sync-stat">
-      <span>Itens pendentes</span>
-      <strong>{{ sync.queuedCount() }}</strong>
-    </div>
-    <div class="sync-stat">
-      <span>Estado atual</span>
-      <strong>{{ syncStateLabel() }}</strong>
-    </div>
-    @if (sync.state() === 'syncing' || busy()) {
-      <app-loading-indicator [message]="sync.state() === 'syncing' ? 'Sincronizando seus dados...' : 'Processando sua solicitação...'" />
-    }
+    <p class="pending-status" role="status" aria-live="polite">
+      @if (sync.queuedCount() === 0) {
+        Nenhum item pendente.
+      } @else {
+        {{ sync.queuedCount() }} {{ sync.queuedCount() === 1 ? 'item pendente' : 'itens pendentes' }}.
+        @if (sync.state() === 'error') {
+          A sincronização precisa de atenção.
+        } @else if (!sync.online()) {
+          @if (sync.userName()) {
+            {{ sync.queuedCount() === 1 ? 'Será sincronizado' : 'Serão sincronizados' }} automaticamente quando houver internet.
+          } @else {
+            Aguardando internet para verificar sua conta.
+          }
+        } @else if (!sync.userName()) {
+          Entre na conta para sincronizar.
+        } @else {
+          Sincronização automática.
+        }
+      }
+    </p>
     @if (sync.error()) {
       <p class="sync-error" role="alert">{{ sync.error() }}</p>
     }
@@ -95,21 +87,35 @@
     @if (actionMessage()) {
       <p class="action-message">{{ actionMessage() }}</p>
     }
-    <button
-      class="secondary"
-      [disabled]="busy() || !sync.online() || (!sync.userName() && sync.state() !== 'error')"
-      (click)="syncNow()"
-    >
-      {{ busy() ? 'Processando...' : !sync.userName() && sync.state() === 'error' ? 'Tentar conexão novamente' : 'Sincronizar agora' }}
-    </button>
   </section>
 
-  <section class="panel data-card">
-    <span class="eyebrow">NESTE APARELHO</span>
-    <div class="data-row"><span>Treinos concluídos</span><strong>{{ store.completedWorkouts().length }}</strong></div>
-    <div class="data-row"><span>Exercícios</span><strong>{{ store.selectableExercises().length }}</strong></div>
-    <div class="data-row"><span>Academias</span><strong>{{ store.gyms().length }}</strong></div>
-    <p>Os dados ficam armazenados no aparelho e continuam disponíveis sem conexão.</p>
+  <section class="panel appearance" aria-labelledby="appearance-title">
+    <div>
+      <h2 id="appearance-title">Aparência</h2>
+      <p>Escolha o visual deste aparelho.</p>
+    </div>
+    <div class="appearance-group" role="group" aria-label="Modo de aparência">
+      <span>Modo</span>
+      <div class="mode-options">
+        <button type="button" class="secondary" [class.selected]="theme.mode() === 'dark'"
+          [attr.aria-pressed]="theme.mode() === 'dark'" (click)="theme.setMode('dark')">🌙 Escuro</button>
+        <button type="button" class="secondary" [class.selected]="theme.mode() === 'light'"
+          [attr.aria-pressed]="theme.mode() === 'light'" (click)="theme.setMode('light')">☀️ Claro</button>
+      </div>
+    </div>
+    <div class="appearance-group" role="group" aria-label="Paleta de cores">
+      <span>Paleta</span>
+      <div class="palette-options">
+        @for (palette of theme.palettes; track palette.id) {
+          <button type="button" class="palette-option" [class.selected]="theme.palette() === palette.id"
+            [attr.aria-pressed]="theme.palette() === palette.id" (click)="theme.setPalette(palette.id)">
+            <span class="palette-swatch" [style.background-color]="palette.color" aria-hidden="true"></span>
+            <span>{{ palette.name }}</span>
+          </button>
+        }
+      </div>
+    </div>
+    @if (theme.storageError()) { <p class="sync-error" role="alert">{{ theme.storageError() }}</p> }
   </section>
 
   <section class="panel install-guide" id="install-guide" aria-labelledby="install-title" tabindex="-1">

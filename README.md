@@ -9,30 +9,35 @@ when the phone reconnects.
 
 - Select an exercise catalog when starting a workout; gym names are catalog labels
 - Resume workouts using the selected catalog; legacy gym records remain in workout history
+- Start with the highest-priority catalog by default, or switch catalogs for the session
+- Cancel an active workout after confirmation; it and its photos are removed rather than added to history
 - Select an editable muscle group after choosing the catalog
+- Browse workout exercises by group and region, with available images
 - Prioritize untrained required groups, then uncovered required regions, then optional exercises
-- Review missed groups when a new week starts on Monday
 - Record the number of sets and maximum weight for each exercise, with optional notes
 - Get a suggested exercise for uncovered regions and a warning before finishing early
+- Group active-workout exercises in collapsible sections and show previous load and personal record
 - Review detailed set data from older workouts
 - Newly added workout exercises retain a snapshot of their details for history and recommendations
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
-- Mark individual catalog exercises optional; they remain suggestions without causing missing-region penalties
+- In an exercise's editor, mark it optional for the catalog; it remains a suggestion without causing missing-region penalties
 - Search free exercise animations or ExerciseDB GIFs when creating or importing exercises
 - Use the editable Frango Essencial starter catalog with the exercises from the provided spreadsheet
-- Publish a catalog and share its link; followers receive read-only updates
-- Unpublishing removes the followed catalog and its associated workouts and history for followers
-- View a weekly workout streak using Monday–Sunday weeks in Brasília time
+- Owned catalogs, including existing catalogs, are published automatically after account synchronization;
+  they are discoverable by signed-in users and can be shared by link with read-only updates
+- If a catalog is unpublished by an older client, its followers lose the associated catalog and workout history
+- View the weekly workout streak in the top bar, using Monday–Sunday weeks in Brasília time
 - Add session and exercise observations
 - Capture or select photos while offline
-- Search workout history and filter it by gym
+- Search workout history and filter it by catalog; cardio sessions retain their activity duration
 - Browse exercises by training group, with separate equipment options and chips, or create custom exercises
 - Keep older workouts and customized groups available alongside the updated catalog
 - Select muscles on an interactive body map
 - Mark exercised muscles green for the current day
 - Install as a PWA for app-like phone use
 - Browser users can dismiss the installation prompt and find Android, iOS and desktop instructions in settings
-- See offline, synchronization and loading status while opening pages, searching and processing data
+- Choose dark or light mode and one of six palettes in Account; appearance is saved on the current device
+- See synchronization status in the top-bar Wi-Fi icon and loading status while opening pages or processing data
 - Get a prompt when an updated PWA version is ready; save unfinished edits before reloading
 
 The fully configurable training routine organizer and automatic daily combinations are
@@ -83,7 +88,7 @@ mode.
 - Unsigned users can log everything locally with no internet.
 - Images are stored as blobs until they can be uploaded.
 - Automatic synchronization runs when the app starts, data changes, or connectivity
-  returns.
+  returns, and retries temporary failures with increasing delays. Conflicts wait for review.
 - The API stores SQLite records and image files in the persistent `/data` volume.
 - Authentication uses a secure HttpOnly cookie and every sync request is scoped to its user.
 - The Social tab is hidden; existing social data is retained.

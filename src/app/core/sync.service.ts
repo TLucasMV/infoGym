@@ -1,4 +1,4 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { getDatabase } from './database';
 import { catalogSyncChange, Exercise, ExerciseCatalog, Gym, muscleGroups, StoredImage, SyncQueueItem, TrainingGroup, Workout } from './models';
 import { defaultCatalogId, WorkoutStore } from './workout-store.service';
@@ -104,10 +104,17 @@ export class SyncService {
   private listenersRegistered = false;
   private authInitializing = false;
   private reconnectDuringInitialization = false;
+  private retryTimer: number | null = null;
+  private retryDelay = 5000;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.clearRetry());
+  }
 
   async initialize(): Promise<void> {
     if (this.authInitializing) return;
     this.authInitializing = true;
+    this.clearRetry();
     if (!this.listenersRegistered) {
       this.listenersRegistered = true;
       window.addEventListener('online', () => {
@@ -118,6 +125,7 @@ export class SyncService {
       });
       window.addEventListener('offline', () => {
         this.online.set(false);
+        this.clearRetry();
         if (this.configured) {
           this.state.set('offline');
         }
@@ -165,9 +173,11 @@ export class SyncService {
       this.configured = false;
       this.state.set('error');
       this.error.set(this.messageOf(error));
+      this.scheduleRetry();
     } finally {
       this.authInitializing = false;
       this.initializing.set(false);
+      if (this.state() !== 'error') this.retryDelay = 5000;
       if (this.reconnectDuringInitialization) {
         this.reconnectDuringInitialization = false;
         if (this.online()) {
@@ -194,6 +204,8 @@ export class SyncService {
     if (!response.ok) {
       throw new Error(`Não foi possível sair da conta (${response.status}).`);
     }
+    this.clearRetry();
+    this.retryDelay = 5000;
     this.userName.set(null);
     this.userId.set(null);
     this.state.set('local');
@@ -213,6 +225,7 @@ export class SyncService {
       return;
     }
 
+    this.clearRetry();
     this.syncing = true;
     this.state.set('syncing');
     this.error.set(null);
@@ -260,19 +273,40 @@ export class SyncService {
       await this.store.refresh();
       await this.store.migrateLegacyCatalog(legacyCatalog, remoteHasDefault);
       await this.store.refresh();
-      await this.shares.publishChanges();
+      await this.refreshQueueCount();
+      if (!this.queuedCount()) await this.shares.publishChanges();
       await this.shares.refreshSubscriptions();
       await this.refreshQueueCount();
       this.state.set('synced');
+      this.retryDelay = 5000;
     } catch (error) {
       this.state.set('error');
       this.error.set(this.messageOf(error));
+      this.scheduleRetry();
     } finally {
       this.syncing = false;
       if (this.state() === 'synced' && this.queuedCount()) {
         void this.syncNow();
       }
     }
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer !== null) {
+      window.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  private scheduleRetry(): void {
+    if (this.retryTimer !== null || !this.online() || this.exerciseConflictId() || this.catalogConflict()) return;
+    this.retryTimer = window.setTimeout(() => {
+      this.retryTimer = null;
+      if (!this.online()) return;
+      if (!this.configured) void this.initialize();
+      else if (this.userName()) void this.syncNow();
+    }, this.retryDelay);
+    this.retryDelay = Math.min(this.retryDelay * 2, 60000);
   }
 
   private async uploadItem(item: SyncQueueItem): Promise<Pick<SyncQueueItem, 'previousExercise' | 'previousCatalog'> | undefined> {

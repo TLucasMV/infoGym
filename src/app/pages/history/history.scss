@@ -46,7 +46,7 @@ header h1 {
   height: 44px;
   place-content: center;
   border-radius: 0.5rem;
-  background: #271b1e;
+  background: var(--accent-soft);
   text-align: center;
 
   strong {
@@ -54,7 +54,7 @@ header h1 {
   }
 
   small {
-    color: #d18d93;
+    color: var(--red-bright);
     font-size: 0.58rem;
     font-weight: 800;
     text-transform: uppercase;
@@ -88,7 +88,7 @@ header h1 {
 
 .metrics {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
 
   span {
@@ -185,7 +185,7 @@ header h1 {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #bd555f;
+  color: var(--danger);
   font-size: 0.7rem;
 }
 
