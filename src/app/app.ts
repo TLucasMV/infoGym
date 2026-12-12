@@ -24,6 +24,7 @@ export class App {
   readonly sync = inject(SyncService);
   readonly installGuide = inject(InstallGuideService);
   readonly streak = computed(() => weeklyStreak(this.store.completedWorkouts()));
+  readonly firstName = computed(() => this.sync.userName()?.trim().split(/\s+/)[0] ?? '');
   readonly syncIndicator = computed(() => {
     if (!this.sync.online()) return { status: 'disconnected', label: 'Offline. Os dados ficam neste aparelho.' };
     if (this.sync.initializing()) return { status: 'pending', label: 'Conectando à conta.' };

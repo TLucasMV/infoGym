@@ -1,13 +1,16 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { SwUpdate, VersionEvent } from '@angular/service-worker';
 import { Subject } from 'rxjs';
 import { App } from './app';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { InstallGuideService } from './core/install-guide.service';
 import { WorkoutStore } from './core/workout-store.service';
 import { SyncService } from './core/sync.service';
 import { UpdateGuard } from './core/update-guard.service';
+
+@Component({ template: '' })
+class NavigationTestPage {}
 
 describe('App', () => {
   let versionUpdates: Subject<VersionEvent>;
@@ -40,14 +43,14 @@ describe('App', () => {
     expect(compiled.querySelector('.brand')?.textContent).toContain('BORA FRANGO!');
     expect(compiled.querySelector('.brand')?.getAttribute('href')).toBe('/');
     expect(compiled.querySelector('.streak')?.getAttribute('aria-label')).toBe('Sequência semanal: 0 semanas');
-    expect(compiled.querySelectorAll('.bottom-nav a').length).toBe(3);
-    expect(compiled.querySelector('.bottom-nav a[href="/"]')).toBeNull();
+    expect(compiled.querySelectorAll('.bottom-nav a').length).toBe(4);
+    expect(compiled.querySelector('.bottom-nav a[href="/"]')?.textContent).toContain('Início');
     expect(compiled.querySelector('.bottom-nav a[href="/settings"]')).toBeNull();
     expect(compiled.querySelector('.bottom-nav a[href="/library"]')?.textContent).toContain('Catálogos');
     expect(compiled.querySelector('.bottom-nav a[href="/social"]')).toBeNull();
   });
 
-  it('shows the signed-in account name, avatar and settings shortcut in the header', () => {
+  it('shows only the first name, avatar and settings shortcut in the header', () => {
     const sync = TestBed.inject(SyncService);
     spyOn(TestBed.inject(WorkoutStore), 'initialize').and.resolveTo();
     spyOn(sync, 'initialize').and.resolveTo();
@@ -55,15 +58,42 @@ describe('App', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.login-link')?.getAttribute('href')).toBe('/login');
 
-    sync.userName.set('Ana Silva');
+    sync.userName.set('  Ana   Silva  ');
     fixture.detectChanges();
     const profile = fixture.nativeElement.querySelector('.profile-link') as HTMLElement;
     expect(profile.getAttribute('href')).toBe('/settings');
-    expect(profile.getAttribute('aria-label')).toContain('Ana Silva');
+    expect(profile.getAttribute('aria-label')).toBe('Abrir conta e configurações: Ana');
+    expect(profile.getAttribute('title')).toBe('Ana');
     expect(profile.querySelector('.profile-avatar')?.textContent).toContain('A');
-    expect(profile.querySelector('.profile-name')?.textContent).toContain('Ana Silva');
+    expect(profile.querySelector('.profile-name')?.textContent).toBe('Ana');
     expect(profile.querySelector('svg')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.login-link')).toBeNull();
+    sync.userName.set('Bia');
+    fixture.detectChanges();
+    expect(profile.querySelector('.profile-name')?.textContent).toBe('Bia');
+    expect(profile.querySelector('.profile-avatar')?.textContent).toBe('B');
+  });
+
+  it('only highlights Home on the home route', async () => {
+    spyOn(TestBed.inject(WorkoutStore), 'initialize').and.resolveTo();
+    spyOn(TestBed.inject(SyncService), 'initialize').and.resolveTo();
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: '', component: NavigationTestPage },
+      { path: 'workout', component: NavigationTestPage }
+    ]);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const home = fixture.nativeElement.querySelector('.bottom-nav a[href="/"]') as HTMLAnchorElement;
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(home.classList).toContain('active');
+    await router.navigateByUrl('/workout');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(home.classList).not.toContain('active');
+    expect(fixture.nativeElement.querySelector('.workout-nav').classList).toContain('active');
   });
 
   it('shows startup status without showing premature content', async () => {
