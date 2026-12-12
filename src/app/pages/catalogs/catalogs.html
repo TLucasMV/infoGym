@@ -66,10 +66,13 @@
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
   <h2>Catálogos de exercícios</h2>
-  @for (catalog of store.catalogs(); track catalog.id; let first = $first; let last = $last) {
+  @for (catalog of store.catalogs(); track catalog.id; let first = $first; let last = $last; let index = $index) {
     <article class="panel catalog">
       <a [routerLink]="['/library', catalog.id]" class="catalog-link">
-        <strong>{{ catalog.name }}</strong>
+        <div class="catalog-title">
+          <span class="priority-number" [attr.aria-label]="'Prioridade ' + (index + 1)">{{ index + 1 }}</span>
+          <strong>{{ catalog.name }}</strong>
+        </div>
         <small>{{ catalog.exerciseIds.length }} exercícios</small>
         @if (catalog.followedShareId) { <small>Acompanhando {{ catalog.followedOwnerName }} · somente leitura</small> }
         <span class="gyms">
@@ -80,11 +83,13 @@
         <button class="secondary" type="button" [disabled]="first || busy()" (click)="move(catalog, -1)" aria-label="Mover catálogo para cima">↑</button>
         <button class="secondary" type="button" [disabled]="last || busy()" (click)="move(catalog, 1)" aria-label="Mover catálogo para baixo">↓</button>
         @if (!catalog.followedShareId) {
-          <button class="secondary" type="button" (click)="edit(catalog)">Editar</button>
-          <button class="secondary" type="button" (click)="copy(catalog)">Duplicar</button>
-        }
-        @if (!catalog.followedShareId) {
-          <button class="secondary" type="button" [disabled]="busy()" (click)="share(catalog)">Compartilhar</button>
+          <button class="secondary" type="button" (click)="edit(catalog)" aria-label="Editar catálogo" title="Editar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-.8L19 8.2 15.8 5 4.8 16 4 20ZM14.5 6.3l3.2 3.2" /></svg>
+          </button>
+          <button class="secondary" type="button" [disabled]="busy()" (click)="share(catalog)" aria-label="Compartilhar catálogo" title="Compartilhar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l7 7-7 7v-4h-3c-4 0-6 2-8 4 1-6 3-10 8-10h3V5Z" /></svg>
+          </button>
+          <button class="secondary duplicate-action" type="button" (click)="copy(catalog)">Duplicar</button>
         }
       </div>
     </article>

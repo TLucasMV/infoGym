@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SwUpdate, VersionEvent } from '@angular/service-worker';
 import { Subject } from 'rxjs';
@@ -7,15 +7,17 @@ import { signal } from '@angular/core';
 import { InstallGuideService } from './core/install-guide.service';
 import { WorkoutStore } from './core/workout-store.service';
 import { SyncService } from './core/sync.service';
+import { UpdateGuard } from './core/update-guard.service';
 
 describe('App', () => {
   let versionUpdates: Subject<VersionEvent>;
-  let updates: { isEnabled: boolean; versionUpdates: Subject<VersionEvent> };
+  let updates: { isEnabled: boolean; versionUpdates: Subject<VersionEvent>; checkForUpdate: jasmine.Spy };
   let installGuide: { installedMode: ReturnType<typeof signal<boolean>>; dismissed: ReturnType<typeof signal<boolean>>; dismiss: jasmine.Spy };
 
   beforeEach(async () => {
     versionUpdates = new Subject<VersionEvent>();
-    updates = { isEnabled: true, versionUpdates };
+    sessionStorage.removeItem('bora-frango-updated');
+    updates = { isEnabled: true, versionUpdates, checkForUpdate: jasmine.createSpy().and.resolveTo(false) };
     installGuide = {
       installedMode: signal(false),
       dismissed: signal(false),
@@ -145,27 +147,136 @@ describe('App', () => {
     expect(badge.querySelectorAll('path').length).toBe(2);
   });
 
-  it('offers an update only when a new version is ready', () => {
+  it('checks on startup and return, and reloads a ready version when safe', async () => {
+    const store = TestBed.inject(WorkoutStore);
+    spyOn(store, 'initialize').and.resolveTo();
+    spyOn(TestBed.inject(SyncService), 'initialize').and.resolveTo();
+    store.ready.set(true);
+    spyOnProperty(document, 'visibilityState', 'get').and.returnValue('visible');
     const fixture = TestBed.createComponent(App);
+    const reload = spyOn(fixture.componentInstance, 'reload');
     fixture.detectChanges();
+    await fixture.whenStable();
+    expect(updates.checkForUpdate).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await fixture.whenStable();
+    expect(updates.checkForUpdate).toHaveBeenCalledTimes(2);
     versionUpdates.next({ type: 'VERSION_DETECTED', version: { hash: 'new' } });
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.update-notice')).toBeNull();
-
+    expect(reload).not.toHaveBeenCalled();
     versionUpdates.next({
       type: 'VERSION_READY',
       currentVersion: { hash: 'old' },
       latestVersion: { hash: 'new' }
     });
     fixture.detectChanges();
-    const notice = fixture.nativeElement.querySelector('.update-notice') as HTMLElement;
-    expect(notice.textContent).toContain('Salve suas alterações');
-    expect(notice.getBoundingClientRect().top).toBeLessThan(32);
-    const reload = spyOn(fixture.componentInstance, 'reload');
-    notice.querySelector('button')!.click();
-    expect(reload).toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem('bora-frango-updated')).toBe('1');
     fixture.destroy();
     expect(versionUpdates.observed).toBeFalse();
+  });
+
+  it('waits for the active workout and editor to close before reloading', async () => {
+    const store = TestBed.inject(WorkoutStore);
+    spyOn(store, 'initialize').and.resolveTo();
+    spyOn(TestBed.inject(SyncService), 'initialize').and.resolveTo();
+    spyOnProperty(document, 'visibilityState', 'get').and.returnValue('visible');
+    store.ready.set(true);
+    store.workouts.set([{
+      id: 'active', gymId: '', kind: 'strength', status: 'active', startedAt: '', updatedAt: '',
+      exercises: [], note: '', imageIds: []
+    }]);
+    const editing = signal(true);
+    TestBed.runInInjectionContext(() => TestBed.inject(UpdateGuard).register(() => editing()));
+    const fixture = TestBed.createComponent(App);
+    const reload = spyOn(fixture.componentInstance, 'reload');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    versionUpdates.next({ type: 'VERSION_READY', currentVersion: { hash: 'old' }, latestVersion: { hash: 'new' } });
+    fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.update-notice')?.textContent).toContain('treino ou editor');
+    store.workouts.set([]);
+    fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
+    editing.set(false);
+    fixture.detectChanges();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits until the app is visible to apply an update', async () => {
+    const store = TestBed.inject(WorkoutStore);
+    spyOn(store, 'initialize').and.resolveTo();
+    spyOn(TestBed.inject(SyncService), 'initialize').and.resolveTo();
+    store.ready.set(true);
+    let visibility: DocumentVisibilityState = 'hidden';
+    spyOnProperty(document, 'visibilityState', 'get').and.callFake(() => visibility);
+    const fixture = TestBed.createComponent(App);
+    const reload = spyOn(fixture.componentInstance, 'reload');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    versionUpdates.next({ type: 'VERSION_READY', currentVersion: { hash: 'old' }, latestVersion: { hash: 'new' } });
+    fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    fixture.detectChanges();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports blocked update confirmation storage and retries without losing the ready update', async () => {
+    const store = TestBed.inject(WorkoutStore);
+    spyOn(store, 'initialize').and.resolveTo();
+    spyOn(TestBed.inject(SyncService), 'initialize').and.resolveTo();
+    spyOnProperty(document, 'visibilityState', 'get').and.returnValue('visible');
+    spyOn(console, 'error');
+    store.ready.set(true);
+    const fixture = TestBed.createComponent(App);
+    const reload = spyOn(fixture.componentInstance, 'reload');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const save = spyOn(Storage.prototype, 'setItem').and.throwError('Storage unavailable');
+    versionUpdates.next({ type: 'VERSION_READY', currentVersion: { hash: 'old' }, latestVersion: { hash: 'new' } });
+    fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.updateError()).toContain('Não foi possível preparar');
+    save.and.callThrough();
+    fixture.componentInstance.retryUpdate();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the update confirmation for five seconds after reloading', fakeAsync(() => {
+    spyOn(TestBed.inject(WorkoutStore), 'initialize').and.resolveTo();
+    spyOn(TestBed.inject(SyncService), 'initialize').and.resolveTo();
+    sessionStorage.setItem('bora-frango-updated', '1');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.update-notice')?.textContent).toContain('atualizado');
+    expect(sessionStorage.getItem('bora-frango-updated')).toBeNull();
+    tick(4999);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.update-notice')).not.toBeNull();
+    tick(1);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.update-notice')).toBeNull();
+    fixture.destroy();
+  }));
+
+  it('reports update-check failures and permits retrying', async () => {
+    spyOn(TestBed.inject(WorkoutStore), 'initialize').and.resolveTo();
+    spyOn(TestBed.inject(SyncService), 'initialize').and.resolveTo();
+    spyOn(console, 'error');
+    updates.checkForUpdate.and.rejectWith(new Error('offline'));
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Não foi possível verificar');
+    updates.checkForUpdate.and.resolveTo(false);
+    fixture.nativeElement.querySelector('[role="alert"] button').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.updateError()).toBe('');
   });
 
   it('does not show an update prompt when the service worker is disabled', () => {

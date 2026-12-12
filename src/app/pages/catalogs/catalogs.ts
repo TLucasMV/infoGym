@@ -8,6 +8,7 @@ import { SyncService } from '../../core/sync.service';
 import { equipmentCategoryLabel } from '../../core/labels';
 import { LoadingIndicator } from '../../shared/loading-indicator';
 import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
+import { UpdateGuard } from '../../core/update-guard.service';
 
 @Component({
   selector: 'app-catalogs',
@@ -32,6 +33,11 @@ export class CatalogsPage {
   readonly gifIndex = signal<number | null>(null);
   readonly gifWorking = signal(false);
   readonly equipmentLabel = equipmentCategoryLabel;
+
+  constructor() {
+    inject(UpdateGuard).register(() => this.creating() || this.busy() || this.gifWorking());
+  }
+
   create(): void {
     this.editing.set(null);
     this.duplicate.set(null);

@@ -11,6 +11,18 @@ header .primary { padding: 0 1rem; justify-self: start; }
 .editor .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .error { color: var(--danger); }
 .catalog { display: grid; gap: 1rem; }
+.catalog-title { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.priority-number {
+  display: grid;
+  flex: 0 0 1.8rem;
+  height: 1.8rem;
+  place-items: center;
+  border: 1px solid var(--accent-border);
+  border-radius: 0.45rem;
+  color: var(--red-bright);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
 .catalog-link strong { font-size: 1.15rem; overflow-wrap: anywhere; }
 .gyms { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .gyms span {
@@ -20,8 +32,10 @@ header .primary { padding: 0 1rem; justify-self: start; }
   color: var(--red-bright);
   font-size: 0.7rem;
 }
-.catalog-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.catalog-actions button { padding: 0 0.7rem; }
+.catalog-actions { display: flex; gap: 0.2rem; }
+.catalog-actions button { flex: 0 0 44px; padding: 0; }
+.catalog-actions .duplicate-action { flex: 0 0 auto; margin-left: auto; padding: 0 0.4rem; font-size: 0.72rem; }
+.catalog-actions svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .import-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .import-actions button, .upload { padding: 0 0.8rem; }
 .upload { position: relative; cursor: pointer; }

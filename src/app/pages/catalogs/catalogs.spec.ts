@@ -6,6 +6,7 @@ import { CatalogShareService } from '../../core/catalog-share.service';
 import { catalogTemplate } from '../../core/catalog-import';
 import { SyncService } from '../../core/sync.service';
 import { CatalogsPage } from './catalogs';
+import { UpdateGuard } from '../../core/update-guard.service';
 
 describe('spreadsheet GIF selection', () => {
   it('imports the chosen GIF only on selected exercises and permits removing it', async () => {
@@ -62,7 +63,9 @@ describe('catalog management', () => {
     expect(page.textContent?.match(/Catálogos de exercícios/g)?.length).toBe(1);
     expect(page.textContent).not.toContain('Publicar');
     expect(page.querySelectorAll('.catalog-actions button').length).toBe(10);
-    expect(page.textContent?.match(/Compartilhar/g)?.length).toBe(2);
+    expect(page.querySelectorAll('[aria-label="Compartilhar catálogo"]').length).toBe(2);
+    expect([...page.querySelectorAll('.priority-number')].map(item => item.textContent?.trim())).toEqual(['1', '2']);
+    expect(page.querySelector('.catalog-actions button:last-child')?.textContent).toContain('Duplicar');
 
     fixture.componentInstance.create();
     fixture.detectChanges();
@@ -71,6 +74,19 @@ describe('catalog management', () => {
     fixture.componentInstance.edit(catalog);
     fixture.detectChanges();
     expect(page.querySelector('.editor')?.textContent).not.toContain('Importar planilha');
+  });
+
+  it('blocks updates while a catalog editor or operation is open', () => {
+    const fixture = TestBed.createComponent(CatalogsPage);
+    const guard = TestBed.inject(UpdateGuard);
+    expect(guard.blocked()).toBeFalse();
+    fixture.componentInstance.create();
+    expect(guard.blocked()).toBeTrue();
+    fixture.componentInstance.creating.set(false);
+    fixture.componentInstance.busy.set(true);
+    expect(guard.blocked()).toBeTrue();
+    fixture.destroy();
+    expect(guard.blocked()).toBeFalse();
   });
 
   it('preserves entered details when importing a spreadsheet', async () => {

@@ -69,9 +69,17 @@
     <aside class="update-notice" role="status" aria-label="Atualização disponível">
       <div>
         <strong>Tem novidade no Bora Frango!</strong>
-        <span>Salve suas alterações antes de atualizar.</span>
+        <span>A atualização será aplicada quando o treino ou editor estiver fechado.</span>
       </div>
-      <button type="button" class="primary" (click)="reload()">Atualizar</button>
+    </aside>
+  }
+  @if (updateCompleted()) {
+    <aside class="update-notice" role="status">Bora Frango atualizado! 💪</aside>
+  }
+  @if (updateError()) {
+    <aside class="update-notice" role="alert">
+      <div><strong>{{ updateError() }}</strong></div>
+      <button type="button" class="secondary" (click)="retryUpdate()">Tentar novamente</button>
     </aside>
   }
 

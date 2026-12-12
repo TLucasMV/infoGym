@@ -7,6 +7,7 @@ import { WorkoutStore } from '../../core/workout-store.service';
 import { equipmentCategoryLabel, muscleLabel } from '../../core/labels';
 import { LoadingIndicator } from '../../shared/loading-indicator';
 import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
+import { UpdateGuard } from '../../core/update-guard.service';
 
 @Component({
   selector: 'app-library',
@@ -48,6 +49,10 @@ export class LibraryPage {
   readonly editingGroupId = signal<string | null>(null);
   readonly groupName = signal('');
   readonly groupRegions = signal('');
+
+  constructor() {
+    inject(UpdateGuard).register(() => this.adding() || this.managingGroups() || !!this.busyMessage() || this.gifWorking());
+  }
 
   readonly filteredExercises = computed(() => {
     const query = this.query().trim().toLowerCase();

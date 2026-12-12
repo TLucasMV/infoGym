@@ -5,6 +5,7 @@ import { Workout } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { muscleLabel } from '../../core/labels';
 import { LoadingIndicator } from '../../shared/loading-indicator';
+import { UpdateGuard } from '../../core/update-guard.service';
 
 @Component({
   selector: 'app-history',
@@ -23,6 +24,10 @@ export class HistoryPage implements OnDestroy {
   readonly pendingDelete = signal<Workout | null>(null);
   readonly deleting = signal(false);
   private imageLoadVersion = 0;
+
+  constructor() {
+    inject(UpdateGuard).register(() => this.deleting());
+  }
 
   readonly filteredWorkouts = computed(() => {
     const filter = this.catalogFilter();

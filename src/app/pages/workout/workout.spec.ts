@@ -254,6 +254,25 @@ describe('WorkoutPage exercise entry', () => {
     expect(page.missing()[0].regions).toEqual(['Inferior']);
   });
 
+  it('shows the suggested exercise image only when one is available', () => {
+    workout.exercises[0].maxWeight = 20;
+    const suggestedExercise: Exercise = { ...store.exercises()[0], name: 'Crucifixo', imageDataUrl: 'data:image/png;base64,AA==' };
+    const suggestion = {
+      group: store.trainingGroups()[0], regions: ['Inferior'], nextGroup: false,
+      exercise: suggestedExercise
+    };
+    spyOn(store, 'nextWorkoutExercise').and.returnValue(suggestion);
+    const fixture = TestBed.createComponent(WorkoutPage);
+    fixture.componentInstance.localWorkout.set({ ...workout });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.next-exercise img')?.getAttribute('src')).toBe(suggestion.exercise.imageDataUrl);
+    suggestion.exercise.imageDataUrl = undefined;
+    fixture.componentInstance.localWorkout.set({ ...workout });
+    fixture.detectChanges();
+    expect(root.querySelector('.next-exercise img')).toBeNull();
+  });
+
   it('shows a matching legacy exercise as the previous result', () => {
     store.workouts.set([{
       ...workout, status: 'completed', endedAt: '2025-01-01',

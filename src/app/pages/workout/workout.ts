@@ -8,6 +8,7 @@ import { previousCatalogExerciseId } from '../../core/exercise-catalog';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { LoadingIndicator } from '../../shared/loading-indicator';
 import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
+import { UpdateGuard } from '../../core/update-guard.service';
 
 @Component({
   selector: 'app-workout',
@@ -151,6 +152,7 @@ export class WorkoutPage implements OnDestroy {
   });
 
   constructor() {
+    inject(UpdateGuard).register(() => !!this.localWorkout() || this.busy() || this.gifWorking());
     effect(() => {
       if (!this.store.ready() || this.localWorkout()) {
         return;

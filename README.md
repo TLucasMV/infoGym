@@ -38,7 +38,7 @@ when the phone reconnects.
 - Browser users can dismiss the installation prompt and find Android, iOS and desktop instructions in settings
 - Choose dark or light mode and one of six palettes in Account; appearance is saved on the current device
 - See synchronization status in the top-bar Wi-Fi icon and loading status while opening pages or processing data
-- Get a prompt when an updated PWA version is ready; save unfinished edits before reloading
+- The PWA checks for updates on launch and return, reloads when no workout or editor is open, and briefly confirms the update
 
 The fully configurable training routine organizer and automatic daily combinations are
 intentionally outside this version. The current recommendation engine already tracks

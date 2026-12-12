@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { SyncService } from '../../core/sync.service';
 import { ThemeService } from '../../core/theme.service';
+import { UpdateGuard } from '../../core/update-guard.service';
 
 @Component({
   selector: 'app-settings',
@@ -18,6 +19,7 @@ export class SettingsPage {
   readonly actionMessage = signal('');
 
   constructor() {
+    inject(UpdateGuard).register(() => this.busy());
     const route = inject(ActivatedRoute);
     let rendered = false;
     route.fragment.pipe(takeUntilDestroyed()).subscribe((fragment) => {

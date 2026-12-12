@@ -295,6 +295,9 @@
         <span class="eyebrow">{{ suggestion.optional ? 'SUGESTÃO OPCIONAL' : suggestion.nextGroup ? 'PRÓXIMO GRUPO' : 'PRÓXIMO EXERCÍCIO' }}</span>
         @if (suggestion.exercise; as exercise) {
           <strong>{{ exercise.name }}</strong>
+          @if (exercise.imageDataUrl) {
+            <img class="exercise-illustration" [src]="exercise.imageDataUrl" alt="" loading="lazy" />
+          }
           @if (catalog()?.optionalExerciseIds?.includes(exercise.id)) { <small>Opcional</small> }
           <p>{{ suggestion.group.name }} · {{ exercise.targetRegions?.join(' · ') }}</p>
           <div class="equipment-chips">
