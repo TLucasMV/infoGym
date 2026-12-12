@@ -1046,7 +1046,7 @@ export class WorkoutStore {
       exerciseId,
       exerciseSnapshot: structuredClone(source),
       sets: [],
-      seriesCount: null,
+      seriesCount: 3,
       maxWeight: null,
       note: ''
     };

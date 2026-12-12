@@ -318,9 +318,49 @@ describe('WorkoutPage exercise entry', () => {
     const history = root.querySelector<HTMLElement>('.exercise-history')!;
     expect(history.textContent).toContain('Último: 20 kg');
     expect(history.textContent).toContain('Recorde (PR): 20 kg');
+    expect(history.textContent!.indexOf('Recorde (PR)')).toBeLessThan(history.textContent!.indexOf('Último:'));
     expect(root.querySelector('input[placeholder="Ex.: 20"]')).not.toBeNull();
     history.style.setProperty('--red-bright', 'rgb(1, 2, 3)');
     expect(getComputedStyle(history).color).toBe('rgb(1, 2, 3)');
+  });
+
+  it('starts new exercises with three sets and adjusts them without changing the weight', async () => {
+    workout.exercises = [];
+    page.localWorkout.set(workout);
+    spyOn(store, 'saveWorkout').and.resolveTo();
+    spyOn(page, 'queueSave');
+    await page.addExercise('exercise');
+    const entry = page.localWorkout()!.exercises[0];
+    expect(entry.seriesCount).toBe(3);
+    expect(entry.maxWeight).toBeNull();
+    page.adjustSeries(entry, 1);
+    expect(entry.seriesCount).toBe(4);
+    page.adjustSeries(entry, -1);
+    page.adjustSeries(entry, -1);
+    page.adjustSeries(entry, -1);
+    page.adjustSeries(entry, -1);
+    expect(entry.seriesCount).toBe(1);
+    expect(entry.maxWeight).toBeNull();
+  });
+
+  it('shows n/a kg for an exercise with no previous records', () => {
+    const fixture = TestBed.createComponent(WorkoutPage);
+    fixture.componentInstance.localWorkout.set(workout);
+    spyOn(fixture.componentInstance, 'queueSave');
+    fixture.componentInstance.expandedGroupIds.set(new Set(['group']));
+    fixture.componentInstance.expandedEntryId.set('entry');
+    fixture.detectChanges();
+    const history = fixture.nativeElement.querySelector('.exercise-history') as HTMLElement;
+    expect(history.textContent).toContain('Recorde (PR): n/a kg');
+    expect(history.textContent).toContain('Último: n/a kg');
+    const decrease = fixture.nativeElement.querySelector('button[aria-label="Diminuir séries"]') as HTMLButtonElement;
+    const increase = fixture.nativeElement.querySelector('button[aria-label="Aumentar séries"]') as HTMLButtonElement;
+    increase.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.localWorkout()!.exercises[0].seriesCount).toBe(4);
+    decrease.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.localWorkout()!.exercises[0].seriesCount).toBe(3);
   });
 
   it('keeps an active legacy workout group available in the group picker', () => {

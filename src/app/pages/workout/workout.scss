@@ -289,6 +289,17 @@
   gap: 0.7rem;
 }
 
+.series-field { display: grid; align-content: start; gap: 0.4rem; }
+.series-stepper {
+  display: flex;
+  min-width: 0;
+  gap: 0.2rem;
+
+  button { flex: 0 0 36px; padding: 0; }
+  input { flex: 1 1 0; width: 0; min-width: 0; text-align: center; appearance: textfield; }
+  input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+}
+
 .input-hint {
   color: var(--muted);
 }
@@ -494,6 +505,10 @@
 }
 
 @media (max-width: 420px) {
+  .exercise-inputs {
+  grid-template-columns: 1fr;
+  }
+
   .workout-header {
   align-items: flex-start;
   }

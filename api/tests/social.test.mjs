@@ -87,7 +87,7 @@ test('social privacy and follows survive an existing-database upgrade', async ()
     server = undefined;
 
     const database = new DatabaseSync(dbPath);
-    database.exec('DROP TABLE "CatalogSubscriptions"; DROP TABLE "CatalogShares"; DROP TABLE "SocialFollows"; DROP TABLE "SocialProfiles";');
+    database.exec('DROP TABLE "WorkoutShares"; DROP TABLE "CatalogSubscriptions"; DROP TABLE "CatalogShares"; DROP TABLE "SocialFollows"; DROP TABLE "SocialProfiles";');
     database.close();
 
     server = await start(dbPath, port);
@@ -95,6 +95,38 @@ test('social privacy and follows survive an existing-database upgrade', async ()
     const carol = await login(server.origin, 'Carol');
     const upgradedAlice = await login(server.origin, 'Alice');
     assert.equal(upgradedAlice.id, alice.id);
+
+    const sharedWorkout = {
+      kind: 'strength', catalogName: 'Treino', endedAt: '2025-01-01T10:00:00Z',
+      groups: [{ id: 'group', name: 'Peito', regions: ['Superior'] }],
+      trainingGroupIds: ['group'],
+      exercises: [{
+        exercise: { id: 'exercise', name: 'Supino', trainingGroupIds: ['group'], targetRegions: ['Superior'],
+          muscleGroups: ['chest'], movement: 'push', equipment: null, equipmentCategory: null,
+          imageDataUrl: 'private exercise image' },
+        seriesCount: 3, maxWeight: 40, note: 'private exercise note'
+      }],
+      cardio: null, note: 'private session note', imageIds: ['private photo']
+    };
+    assert.equal((await request(server.origin, '/api/workout-shares/', null, 'POST', sharedWorkout)).status, 401);
+    const workoutShareResponse = await request(server.origin, '/api/workout-shares/', upgradedAlice.cookie, 'POST', sharedWorkout);
+    assert.equal(workoutShareResponse.status, 200);
+    const workoutShareId = (await workoutShareResponse.json()).id;
+    assert.equal((await request(server.origin, `/api/workout-shares/${workoutShareId}`)).status, 401);
+    const sharedCopy = await (await request(server.origin, `/api/workout-shares/${workoutShareId}`, bob.cookie)).json();
+    assert.equal(sharedCopy.ownerId, alice.id);
+    assert.equal(sharedCopy.content.exercises[0].seriesCount, 3);
+    assert.equal(sharedCopy.content.exercises[0].maxWeight, 40);
+    assert.doesNotMatch(JSON.stringify(sharedCopy), /private/);
+    assert.equal((await request(server.origin, '/api/workout-shares/', bob.cookie, 'POST', {
+      ...sharedWorkout, exercises: [{ ...sharedWorkout.exercises[0], maxWeight: -1 }]
+    })).status, 400);
+    assert.equal((await request(server.origin, '/api/workout-shares/', bob.cookie, 'POST', {
+      ...sharedWorkout, trainingGroupIds: ['missing']
+    })).status, 400);
+    assert.equal((await request(server.origin, `/api/workout-shares/${workoutShareId}`, bob.cookie, 'DELETE')).status, 404);
+    assert.equal((await request(server.origin, `/api/workout-shares/${workoutShareId}`, upgradedAlice.cookie, 'DELETE')).status, 204);
+    assert.equal((await request(server.origin, `/api/workout-shares/${workoutShareId}`, bob.cookie)).status, 404);
 
     assert.equal((await request(server.origin, '/api/social/people')).status, 401);
     assert.equal((await request(server.origin, '/api/social/privacy', upgradedAlice.cookie, 'PUT', { isPrivate: true })).status, 204);

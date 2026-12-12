@@ -6,6 +6,8 @@ import { WorkoutStore } from '../../core/workout-store.service';
 import { muscleLabel } from '../../core/labels';
 import { LoadingIndicator } from '../../shared/loading-indicator';
 import { UpdateGuard } from '../../core/update-guard.service';
+import { WorkoutShareService } from '../../core/workout-share.service';
+import { SyncService } from '../../core/sync.service';
 
 @Component({
   selector: 'app-history',
@@ -15,6 +17,8 @@ import { UpdateGuard } from '../../core/update-guard.service';
 })
 export class HistoryPage implements OnDestroy {
   readonly store = inject(WorkoutStore);
+  readonly sync = inject(SyncService);
+  private readonly shares = inject(WorkoutShareService);
   readonly catalogFilter = signal('');
   readonly query = signal('');
   readonly openWorkoutId = signal<string | null>(null);
@@ -23,10 +27,16 @@ export class HistoryPage implements OnDestroy {
   readonly imageError = signal('');
   readonly pendingDelete = signal<Workout | null>(null);
   readonly deleting = signal(false);
+  readonly sharing = signal(false);
+  readonly shareError = signal('');
+  readonly shareUrl = signal('');
+  readonly sharedWorkoutId = signal('');
+  readonly copied = signal(false);
+  readonly supportsNativeShare = typeof navigator.share === 'function';
   private imageLoadVersion = 0;
 
   constructor() {
-    inject(UpdateGuard).register(() => this.deleting());
+    inject(UpdateGuard).register(() => this.deleting() || this.sharing());
   }
 
   readonly filteredWorkouts = computed(() => {
@@ -51,6 +61,8 @@ export class HistoryPage implements OnDestroy {
   }
 
   async toggleWorkout(workout: Workout): Promise<void> {
+    if (this.sharing()) return;
+    this.shareError.set('');
     const version = ++this.imageLoadVersion;
     if (version === this.imageLoadVersion && this.openWorkoutId() === workout.id) {
       this.openWorkoutId.set(null);
@@ -72,6 +84,49 @@ export class HistoryPage implements OnDestroy {
       if (version === this.imageLoadVersion) this.imageError.set('Não foi possível carregar as fotos deste treino.');
     } finally {
       if (version === this.imageLoadVersion) this.loadingImages.set(false);
+    }
+  }
+
+  async shareWorkout(workout: Workout): Promise<void> {
+    if (this.sharing()) return;
+    this.shareError.set('');
+    this.shareUrl.set('');
+    this.copied.set(false);
+    if (!this.sync.userName() || !this.sync.online()) {
+      this.shareError.set('Entre na sua conta e conecte-se à internet para compartilhar.');
+      return;
+    }
+    this.sharing.set(true);
+    try {
+      const id = await this.shares.publish(workout);
+      this.sharedWorkoutId.set(workout.id);
+      this.shareUrl.set(`${location.origin}/shared-workout/${encodeURIComponent(id)}`);
+    } catch (error) {
+      console.error('Não foi possível compartilhar o treino.', error);
+      this.shareError.set(error instanceof Error ? error.message : 'Não foi possível compartilhar o treino.');
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
+  async copyShareLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.shareUrl());
+      this.copied.set(true);
+      this.shareError.set('');
+    } catch (error) {
+      console.error('Não foi possível copiar o link.', error);
+      this.shareError.set('Não foi possível copiar o link. Selecione e copie o endereço abaixo.');
+    }
+  }
+
+  async sendShareLink(): Promise<void> {
+    try {
+      await navigator.share({ title: 'Treino compartilhado · Bora Frango!', url: this.shareUrl() });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      console.error('Não foi possível enviar o link.', error);
+      this.shareError.set('Não foi possível enviar o link. Copie o endereço abaixo.');
     }
   }
 

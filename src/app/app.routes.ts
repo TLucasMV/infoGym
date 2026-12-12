@@ -43,6 +43,11 @@ export const routes: Routes = [
     title: 'Catálogo compartilhado · Bora Frango!'
   },
   {
+    path: 'shared-workout/:shareId',
+    loadComponent: () => import('./pages/shared-workout/shared-workout').then(module => module.SharedWorkoutPage),
+    title: 'Treino compartilhado · Bora Frango!'
+  },
+  {
     path: 'settings',
     loadComponent: () =>
       import('./pages/settings/settings').then((module) => module.SettingsPage),

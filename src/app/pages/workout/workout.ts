@@ -351,6 +351,11 @@ export class WorkoutPage implements OnDestroy {
     this.queueSave();
   }
 
+  adjustSeries(entry: WorkoutExercise, delta: number): void {
+    const current = Number.isInteger(entry.seriesCount) ? entry.seriesCount! : 1;
+    this.updateEntry(entry, 'seriesCount', Math.max(1, current + delta));
+  }
+
   removeExercise(entry: WorkoutExercise): void {
     this.localWorkout.update((workout) =>
       workout

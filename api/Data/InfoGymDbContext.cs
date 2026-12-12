@@ -11,6 +11,7 @@ public sealed class InfoGymDbContext(DbContextOptions<InfoGymDbContext> options)
     public DbSet<SocialFollow> SocialFollows => Set<SocialFollow>();
     public DbSet<CatalogShare> CatalogShares => Set<CatalogShare>();
     public DbSet<CatalogSubscription> CatalogSubscriptions => Set<CatalogSubscription>();
+    public DbSet<WorkoutShare> WorkoutShares => Set<WorkoutShare>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -56,7 +57,17 @@ public sealed class InfoGymDbContext(DbContextOptions<InfoGymDbContext> options)
             .HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<CatalogSubscription>().HasOne<CatalogShare>().WithMany()
             .HasForeignKey(item => item.ShareId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<WorkoutShare>().HasKey(share => share.Id);
+        model.Entity<WorkoutShare>().HasOne<User>().WithMany()
+            .HasForeignKey(share => share.OwnerId).OnDelete(DeleteBehavior.Cascade);
     }
+}
+
+public sealed class WorkoutShare
+{
+    public required string Id { get; set; }
+    public long OwnerId { get; set; }
+    public required string Json { get; set; }
 }
 
 public sealed class CatalogShare

@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { Workout } from '../../core/models';
 import { WorkoutStore } from '../../core/workout-store.service';
 import { HistoryPage } from './history';
+import { WorkoutShareService } from '../../core/workout-share.service';
+import { SyncService } from '../../core/sync.service';
 
 describe('HistoryPage', () => {
   const strength: Workout = {
@@ -67,5 +69,32 @@ describe('HistoryPage', () => {
     expect(details.textContent).toContain('25 min');
     const summaries = Array.from(fixture.nativeElement.querySelectorAll('.history-summary')) as HTMLElement[];
     expect(summaries.some(summary => /corrida\s+·\s+25 min/.test(summary.textContent ?? ''))).toBeTrue();
+  });
+
+  it('creates a share link and explains exactly what it contains', async () => {
+    const sync = TestBed.inject(SyncService);
+    sync.userName.set('Ana');
+    sync.online.set(true);
+    spyOn(TestBed.inject(WorkoutShareService), 'publish').and.resolveTo('share-id');
+    const fixture = TestBed.createComponent(HistoryPage);
+    await fixture.componentInstance.toggleWorkout(strength);
+    fixture.detectChanges();
+    await fixture.componentInstance.shareWorkout(strength);
+    fixture.detectChanges();
+    const details = fixture.nativeElement.querySelector('.share-details') as HTMLElement;
+    expect(details.textContent).toContain('exercícios, séries e cargas');
+    expect(details.textContent).toContain('Notas e fotos não são compartilhadas');
+    expect(details.querySelector('input')?.value).toContain('/shared-workout/share-id');
+  });
+
+  it('reports that sharing requires sign-in and internet', async () => {
+    const sync = TestBed.inject(SyncService);
+    sync.userName.set(null);
+    sync.online.set(false);
+    const publish = spyOn(TestBed.inject(WorkoutShareService), 'publish');
+    const fixture = TestBed.createComponent(HistoryPage);
+    await fixture.componentInstance.shareWorkout(strength);
+    expect(publish).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.shareError()).toContain('Entre na sua conta');
   });
 });

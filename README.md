@@ -39,6 +39,8 @@ when the phone reconnects.
 - Choose dark or light mode and one of six palettes in Account; appearance is saved on the current device
 - See synchronization status in the top-bar Wi-Fi icon and loading status while opening pages or processing data
 - The PWA checks for updates on launch and return, reloads when no workout or editor is open, and briefly confirms the update
+- Share a completed workout from History by link with signed-in users; exercise names, sets and weights are included, but notes and photos are not
+- Open a shared workout to start an independent copy; the link owner can disable the link without affecting copies already started
 
 The fully configurable training routine organizer and automatic daily combinations are
 intentionally outside this version. The current recommendation engine already tracks

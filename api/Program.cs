@@ -167,6 +167,12 @@ using (var scope = app.Services.CreateScope())
             FOREIGN KEY ("ShareId") REFERENCES "CatalogShares" ("Id") ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS "IX_CatalogSubscriptions_ShareId" ON "CatalogSubscriptions" ("ShareId");
+        CREATE TABLE IF NOT EXISTS "WorkoutShares" (
+            "Id" TEXT NOT NULL PRIMARY KEY,
+            "OwnerId" INTEGER NOT NULL,
+            "Json" TEXT NOT NULL,
+            FOREIGN KEY ("OwnerId") REFERENCES "Users" ("Id") ON DELETE CASCADE
+        );
         """);
 }
 
@@ -179,6 +185,12 @@ app.Use(async (context, next) =>
     {
         var limit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
         if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = 8 * 1024 * 1024;
+    }
+    if (context.Request.Path.StartsWithSegments("/api/workout-shares") &&
+        HttpMethods.IsPost(context.Request.Method))
+    {
+        var limit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = 1024 * 1024;
     }
     await next(context);
 });
@@ -199,6 +211,7 @@ app.MapAuth(authOptions);
 app.MapSync();
 app.MapSocial();
 app.MapCatalogShares();
+app.MapWorkoutShares();
 app.MapExerciseImages();
 
 if (servesWeb)

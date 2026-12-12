@@ -241,15 +241,21 @@
         }
 
         <div class="exercise-inputs">
-          <label>
-            Quantidade de séries <span aria-hidden="true">*</span>
-            <input
-              type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 3"
-              [ngModel]="entry.seriesCount"
-              (ngModelChange)="updateEntry(entry, 'seriesCount', $event)"
-              required
-            />
-          </label>
+          <div class="series-field">
+            <label [for]="'series-' + entry.id">Quantidade de séries <span aria-hidden="true">*</span></label>
+            <div class="series-stepper">
+              <button type="button" class="secondary" aria-label="Diminuir séries"
+                [disabled]="entry.seriesCount != null && entry.seriesCount <= 1" (click)="adjustSeries(entry, -1)">−</button>
+              <input
+                [id]="'series-' + entry.id"
+                type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 3"
+                [ngModel]="entry.seriesCount"
+                (ngModelChange)="updateEntry(entry, 'seriesCount', $event)"
+                required
+              />
+              <button type="button" class="secondary" aria-label="Aumentar séries" (click)="adjustSeries(entry, 1)">+</button>
+            </div>
+          </div>
           <label>
             Carga máxima (kg) <span aria-hidden="true">*</span>
             <input
@@ -261,11 +267,11 @@
           </label>
         </div>
         <div class="exercise-history" aria-label="Histórico de carga">
-          <span>Último: <strong>{{ history.lastWeight === null ? '—' : history.lastWeight + ' kg' }}</strong>
+          <span>Recorde (PR): <strong>{{ history.personalRecord === null ? 'n/a' : history.personalRecord }} kg</strong></span>
+          <span>Último: <strong>{{ history.lastWeight === null ? 'n/a' : history.lastWeight }} kg</strong>
             @if (history.lastSets !== null) { · {{ history.lastSets }} {{ history.lastSets === 1 ? 'série' : 'séries' }} }
             @if (history.lastDate) { · {{ history.lastDate | date:'dd/MM/yyyy' }} }
           </span>
-          <span>Recorde (PR): <strong>{{ history.personalRecord === null ? '—' : history.personalRecord + ' kg' }}</strong></span>
         </div>
         <small class="input-hint">Para exercícios com peso corporal, use 0 kg.</small>
         <label>

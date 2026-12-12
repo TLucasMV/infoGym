@@ -30,7 +30,7 @@
     <div class="history-list">
       @for (workout of filteredWorkouts(); track workout.id) {
         <article class="history-card panel" [class.open]="openWorkoutId() === workout.id">
-          <button class="history-summary" (click)="toggleWorkout(workout)">
+          <button class="history-summary" [disabled]="sharing()" (click)="toggleWorkout(workout)">
             <span class="calendar">
               <strong>{{ workout.startedAt | date:'dd' }}</strong>
               <small>{{ workout.startedAt | date:'MMM' }}</small>
@@ -120,6 +120,21 @@
                   @for (url of imageUrls(); track url) {
                     <img [src]="url" alt="Anexo salvo do treino" />
                   }
+                </div>
+              }
+              <button class="secondary share-workout" type="button" [disabled]="sharing()" (click)="shareWorkout(workout)">
+                {{ sharing() ? 'Preparando link...' : 'Compartilhar treino' }}
+              </button>
+              @if (shareError()) { <p class="share-error" role="alert">{{ shareError() }}</p> }
+              @if (sharedWorkoutId() === workout.id && shareUrl()) {
+                <div class="share-details">
+                  <p>Quem tiver o link e entrar na conta poderá ver os exercícios, séries e cargas. Notas e fotos não são compartilhadas.</p>
+                  <label>Link do treino <input readonly [value]="shareUrl()" (focus)="$any($event.target).select()" /></label>
+                  <div class="share-actions">
+                    <button class="secondary" type="button" (click)="copyShareLink()">{{ copied() ? 'Link copiado' : 'Copiar link' }}</button>
+                    @if (supportsNativeShare) { <button class="secondary" type="button" (click)="sendShareLink()">Enviar link</button> }
+                  </div>
+                  <p>Abra o link para desativá-lo depois, se quiser.</p>
                 </div>
               }
               <button class="delete-link" (click)="requestDelete(workout, deleteDialog)">Excluir treino</button>
