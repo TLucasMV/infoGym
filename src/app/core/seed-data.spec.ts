@@ -2,26 +2,26 @@ import { seedExercises, seedTrainingGroups } from './seed-data';
 import { catalogExercises, catalogGroups, previousCatalogExerciseId } from './exercise-catalog';
 import { essencialCatalogId, WorkoutStore } from './workout-store.service';
 import { legacyExercises, legacyTrainingGroups } from './seed-data';
-import { essencialExercises, essencialGroups, previousEssencialExercises } from './frango-essencial';
+import { essencialExercises, essencialGroups, essencialV2Exercises, essencialV2Groups, previousEssencialExercises } from './frango-essencial';
 import { essencialBenchGif } from './frango-essencial-bench-gif';
 import { essencialOpenAnimations } from './frango-essencial-open-animations';
 import { essencialAnimations } from './frango-essencial-animations';
 import { getDatabase } from './database';
 
 describe('Starter exercise catalog', () => {
-  it('uses the spreadsheet group and region assignments without changing exercise IDs', () => {
-    const expected = [
-      ['Peito', 7], ['Costas', 6], ['Ombros', 6], ['Bíceps', 4], ['Tríceps', 6],
-      ['Antebraço', 5], ['Quadríceps', 4], ['Posteriores da coxa', 4],
-      ['Panturrilhas', 3], ['Glúteos', 3], ['Adutores', 1]
-    ] as const;
-    const names = expected.flatMap(([name, count]) => Array<string>(count).fill(name));
-    expect(essencialExercises.length).toBe(49);
-    for (const [index, exercise] of essencialExercises.entries()) {
+  it('organizes the starter catalog into ten groups while preserving existing exercise IDs', () => {
+    expect(essencialGroups.map(group => group.name)).toEqual([
+      'Ombros', 'Core', 'Trapézio e antebraço', 'Peito', 'Costas',
+      'Bíceps', 'Tríceps', 'Quadríceps', 'Posteriores da coxa', 'Glúteos e panturrilhas'
+    ]);
+    expect(essencialExercises.length).toBe(61);
+    for (const [index, exercise] of essencialExercises.slice(0, 49).entries()) {
       expect(exercise.id).toBe(previousEssencialExercises[index].id);
-      expect(exercise.targetRegions).toEqual(previousEssencialExercises[index].targetRegions);
-      expect(essencialGroups.find(group => group.id === exercise.trainingGroupIds?.[0])?.name).toBe(names[index]);
     }
+    expect(essencialExercises.find(exercise => exercise.name === 'Prancha')?.trainingGroupIds)
+      .toEqual([essencialGroups.find(group => group.name === 'Core')!.id]);
+    expect(essencialExercises.find(exercise => exercise.name === 'Cadeira adutora')?.trainingGroupIds)
+      .toEqual([essencialGroups.find(group => group.name === 'Glúteos e panturrilhas')!.id]);
   });
 
   it('upgrades old groups without replacing images, edits, pending changes or workout history', async () => {
@@ -29,7 +29,7 @@ describe('Starter exercise catalog', () => {
     const marker = 'frango-groups-v2-test';
     const workoutId = 'frango-groups-v2-workout';
     const originals = [previousEssencialExercises[19], previousEssencialExercises[20], previousEssencialExercises[21]];
-    const target = essencialGroups.find(group => group.name === 'Bíceps')!;
+    const target = essencialV2Groups.find(group => group.name === 'Bíceps')!;
     const oldGroup = {
       id: 'frango-essencial-group-4', name: 'Braços',
       regions: [...new Set(previousEssencialExercises.filter(exercise =>
@@ -102,6 +102,67 @@ describe('Starter exercise catalog', () => {
       for (const [index, item] of originals.entries()) {
         if (savedExercises[index]) await db.put('exercises', savedExercises[index]!); else await db.delete('exercises', item.id);
         if (savedQueues[index]) await db.put('syncQueue', savedQueues[index]!); else await db.delete('syncQueue', `exercise:${item.id}`);
+      }
+    }
+  });
+
+  it('migrates existing starter workouts safely after an active workout is finished', async () => {
+    const db = await getDatabase();
+    const marker = 'frango-essencial-v3-test';
+    const workoutId = 'frango-essencial-v3-test-workout';
+    const original = essencialV2Exercises[11];
+    const oldGroup = essencialV2Groups.find(item => item.id === original.trainingGroupIds?.[0])!;
+    const exerciseIds = [original.id, ...essencialExercises.slice(49).map(item => item.id)];
+    const groupIds = [...essencialV2Groups, ...essencialGroups].map(item => item.id);
+    const savedCatalog = await db.get('catalogs', essencialCatalogId);
+    const savedExercises = await Promise.all(exerciseIds.map(id => db.get('exercises', id)));
+    const savedGroups = await Promise.all(groupIds.map(id => db.get('trainingGroups', id)));
+    const queueIds = [
+      `catalog:${essencialCatalogId}`, `workout:${workoutId}`,
+      ...exerciseIds.map(id => `exercise:${id}`), ...groupIds.map(id => `training-group:${id}`)
+    ];
+    const savedQueues = await Promise.all(queueIds.map(id => db.get('syncQueue', id)));
+    const catalog = {
+      id: essencialCatalogId, name: 'Frango Essencial', gymNames: [], exerciseIds: [original.id],
+      optionalExerciseIds: [original.id], order: 0, createdAt: ''
+    };
+    try {
+      await db.delete('metadata', marker);
+      for (const id of queueIds) await db.delete('syncQueue', id);
+      for (const id of exerciseIds) await db.delete('exercises', id);
+      for (const group of essencialGroups) await db.delete('trainingGroups', group.id);
+      await db.put('trainingGroups', oldGroup);
+      await db.put('exercises', original);
+      await db.put('catalogs', catalog);
+      await db.put('workouts', {
+        id: workoutId, gymId: '', catalogId: catalog.id, kind: 'strength', status: 'active',
+        trainingGroupIds: original.trainingGroupIds, startedAt: '', updatedAt: '', note: '', imageIds: [],
+        exercises: [{ id: 'entry', exerciseId: original.id, sets: [], note: '' }]
+      });
+      const store = new WorkoutStore();
+      await store.migrateEssentialV3(marker);
+      expect(await db.get('metadata', marker)).toBeUndefined();
+      expect(await db.get('exercises', original.id)).toEqual(original);
+      await db.put('workouts', { ...(await db.get('workouts', workoutId))!, status: 'completed' });
+      await store.migrateEssentialV3(marker);
+      expect((await db.get('exercises', original.id))?.trainingGroupIds).toEqual(essencialExercises[11].trainingGroupIds);
+      expect((await db.get('workouts', workoutId))?.exercises[0].exerciseSnapshot).toEqual(original);
+      expect((await db.get('catalogs', catalog.id))?.optionalExerciseIds).toEqual([original.id]);
+      expect((await db.get('catalogs', catalog.id))?.exerciseIds.length).toBe(13);
+      expect((await db.get('syncQueue', `exercise:${original.id}`))?.previousExercise).toEqual(original);
+      expect(await db.get('metadata', marker)).toBeDefined();
+    } finally {
+      await db.delete('metadata', marker);
+      await db.delete('workouts', workoutId);
+      if (savedCatalog) await db.put('catalogs', savedCatalog); else await db.delete('catalogs', essencialCatalogId);
+      for (const [index, id] of exerciseIds.entries()) {
+        if (savedExercises[index]) await db.put('exercises', savedExercises[index]!); else await db.delete('exercises', id);
+      }
+      for (const [index, id] of groupIds.entries()) {
+        if (savedGroups[index]) await db.put('trainingGroups', savedGroups[index]!); else await db.delete('trainingGroups', id);
+      }
+      for (const [index, id] of queueIds.entries()) {
+        if (savedQueues[index]) await db.put('syncQueue', savedQueues[index]!); else await db.delete('syncQueue', id);
       }
     }
   });
@@ -259,7 +320,7 @@ describe('Starter exercise catalog', () => {
       await store.initialize();
       const catalog = store.catalogs().find(item => item.id === essencialCatalogId);
       expect(catalog?.name).toBe('Frango Essencial');
-      expect(catalog?.exerciseIds.length).toBe(49);
+      expect(catalog?.exerciseIds.length).toBe(essencialExercises.length);
       expect(store.exercise(essencialExercises[4].id)?.imageDataUrl).toBe(essencialBenchGif);
       for (const exercise of essencialExercises) {
         expect(store.exercise(exercise.id)?.imageDataUrl).toBe(essencialAnimations[exercise.id]);

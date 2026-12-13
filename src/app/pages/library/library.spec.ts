@@ -1,9 +1,54 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { WorkoutStore } from '../../core/workout-store.service';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { essencialCatalogId, WorkoutStore } from '../../core/workout-store.service';
+import { PersonalEssentialService } from '../../core/personal-essential.service';
 import { LibraryPage } from './library';
 
 describe('Library exercise editor', () => {
+  it('saves an edit to the personal copy instead of the starter catalog', async () => {
+    TestBed.configureTestingModule({
+      imports: [LibraryPage],
+      providers: [provideRouter([]), {
+        provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ catalogId: essencialCatalogId }) } }
+      }]
+    });
+    const store = TestBed.inject(WorkoutStore);
+    const original = {
+      id: 'frango-essencial-exercise-1', name: 'Supino', trainingGroupIds: ['group'],
+      targetRegions: ['Superior'], muscleGroups: ['chest' as const], movement: 'push' as const
+    };
+    const personalService = TestBed.inject(PersonalEssentialService);
+    const personalExercise = {
+      ...original, id: personalService.exerciseId(7, original.id), trainingGroupIds: [personalService.groupId(7, 'group')]
+    };
+    const catalog = {
+      id: essencialCatalogId, name: 'Frango Essencial', gymNames: [], exerciseIds: [original.id], order: 1, createdAt: ''
+    };
+    const personal = {
+      ...catalog, id: 'personal', name: 'Frango Essencial: Ana', exerciseIds: [personalExercise.id], order: 0
+    };
+    store.trainingGroups.set([
+      { id: 'group', name: 'Peito', regions: ['Superior'], createdAt: '' },
+      { id: personalExercise.trainingGroupIds[0], name: 'Peito', regions: ['Superior'], createdAt: '' }
+    ]);
+    store.exercises.set([original, personalExercise]);
+    store.catalogs.set([catalog, personal]);
+    spyOn(personalService, 'ensure').and.resolveTo({ catalog: personal, userId: 7 });
+    const save = spyOn(store, 'saveExercise').and.resolveTo();
+    spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    spyOn(window, 'scrollTo');
+    const fixture = TestBed.createComponent(LibraryPage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.editExercise(original);
+    page.name.set('Meu supino');
+    await page.saveExercise();
+    expect(save).toHaveBeenCalledWith(jasmine.objectContaining({
+      id: personalExercise.id, name: 'Meu supino', trainingGroupIds: personalExercise.trainingGroupIds
+    }), { catalogId: personal.id, optional: false });
+    expect(page.catalogId()).toBe(personal.id);
+  });
+
   it('edits the optional setting inside the form and does not save when cancelled', async () => {
     TestBed.configureTestingModule({
       imports: [LibraryPage],

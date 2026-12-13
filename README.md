@@ -22,7 +22,8 @@ when the phone reconnects.
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
 - In an exercise's editor, mark it optional for the catalog; it remains a suggestion without causing missing-region penalties
 - Search free exercise animations or ExerciseDB GIFs when creating or importing exercises
-- Use the editable Frango Essencial starter catalog with the exercises from the provided spreadsheet
+- Use the Frango Essencial starter catalog with ten training groups and exercise variants
+- Editing Frango Essencial requires sign-in and creates or reuses a personal copy at priority one; the original stays unchanged
 - Owned catalogs, including existing catalogs, are published automatically after account synchronization;
   they are discoverable by signed-in users and can be shared by link with read-only updates
 - If a catalog is unpublished by an older client, its followers lose the associated catalog and workout history

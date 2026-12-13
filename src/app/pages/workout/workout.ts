@@ -5,7 +5,8 @@ import { Router, RouterLink } from '@angular/router';
 import { Exercise, isExerciseRecorded, TrainingGroup, Workout, WorkoutExercise } from '../../core/models';
 import { equipmentCategoryLabel } from '../../core/labels';
 import { previousCatalogExerciseId } from '../../core/exercise-catalog';
-import { WorkoutStore } from '../../core/workout-store.service';
+import { essencialCatalogId, WorkoutStore } from '../../core/workout-store.service';
+import { PersonalEssentialService } from '../../core/personal-essential.service';
 import { LoadingIndicator } from '../../shared/loading-indicator';
 import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
 import { UpdateGuard } from '../../core/update-guard.service';
@@ -19,6 +20,7 @@ import { UpdateGuard } from '../../core/update-guard.service';
 export class WorkoutPage implements OnDestroy {
   readonly store = inject(WorkoutStore);
   private readonly router = inject(Router);
+  private readonly personalEssential = inject(PersonalEssentialService);
   readonly localWorkout = signal<Workout | null>(null);
   readonly followedCatalog = computed(() => {
     const catalogId = this.localWorkout()?.catalogId;
@@ -297,13 +299,42 @@ export class WorkoutPage implements OnDestroy {
       return;
     }
     this.quickError.set('');
-    const group = this.store.trainingGroup(this.newExerciseGroup());
+    let group = this.store.trainingGroup(this.newExerciseGroup());
     if (!this.newExerciseName().trim() || !group || !this.newExerciseRegion()) {
       this.quickError.set('Informe o nome, o grupo e a região trabalhada.');
       return;
     }
     let exercise: Exercise;
     try {
+      if (this.localWorkout()?.catalogId === essencialCatalogId) {
+        await Promise.all([...this.pendingSaves]);
+        await this.commit();
+        const personal = await this.personalEssential.ensure();
+        const current = this.localWorkout();
+        if (!current || current.catalogId !== essencialCatalogId) throw new Error('O treino ativo mudou. Tente novamente.');
+        const groupId = (id: string) => {
+          const mapped = this.personalEssential.groupId(personal.userId, id);
+          return this.store.trainingGroup(mapped) ? mapped : id;
+        };
+        const updated: Workout = {
+          ...current, catalogId: personal.catalog.id, catalogName: personal.catalog.name,
+          trainingGroupIds: current.trainingGroupIds?.map(groupId),
+          exercises: current.exercises.map(entry => {
+            const copyId = this.personalEssential.exerciseId(personal.userId, entry.exerciseId);
+            if (!personal.catalog.exerciseIds.includes(copyId)) return entry;
+            const snapshot = entry.exerciseSnapshot ?? this.store.exercise(entry.exerciseId);
+            return {
+              ...entry, exerciseId: copyId,
+              exerciseSnapshot: snapshot ? { ...snapshot, id: copyId, trainingGroupIds: snapshot.trainingGroupIds?.map(groupId) } : undefined
+            };
+          })
+        };
+        await this.store.saveWorkout(updated);
+        this.localWorkout.set(updated);
+        this.selectedTrainingGroups.set(new Set(updated.trainingGroupIds ?? []));
+        group = this.store.trainingGroup(groupId(group.id));
+        if (!group) throw new Error('O grupo não está disponível na cópia pessoal.');
+      }
       exercise = await this.store.addExercise(
         this.newExerciseName(),
         this.exerciseMusclesForGroup(group.id),
@@ -490,7 +521,8 @@ export class WorkoutPage implements OnDestroy {
   exerciseHistory(exerciseId: string): {
     lastWeight: number | null; lastSets: number | null; lastDate: string | null; personalRecord: number | null;
   } {
-    const previousId = previousCatalogExerciseId(exerciseId);
+    const sourceId = exerciseId.match(/^personal-essential-\d+-(frango-essencial-exercise-\d+)$/)?.[1] ?? exerciseId;
+    const previousId = previousCatalogExerciseId(sourceId);
     const result: { lastWeight: number | null; lastSets: number | null; lastDate: string | null; personalRecord: number | null } = {
       lastWeight: null, lastSets: null, lastDate: null, personalRecord: null
     };
@@ -498,7 +530,8 @@ export class WorkoutPage implements OnDestroy {
       (b.endedAt ?? b.startedAt).localeCompare(a.endedAt ?? a.startedAt));
     for (const workout of workouts) {
       for (const entry of [...workout.exercises].reverse()) {
-        if ((entry.exerciseId !== exerciseId && entry.exerciseId !== previousId) || !isExerciseRecorded(entry)) continue;
+        if ((entry.exerciseId !== exerciseId && entry.exerciseId !== sourceId && entry.exerciseId !== previousId) ||
+            !isExerciseRecorded(entry)) continue;
         const completedSets = entry.sets.filter(set => set.completed && Number.isFinite(set.weight) && set.weight >= 0);
         const weight = entry.maxWeight != null ? entry.maxWeight :
           completedSets.length ? Math.max(...completedSets.map(set => set.weight)) : null;

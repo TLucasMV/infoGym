@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
-import { WorkoutStore } from '../../core/workout-store.service';
+import { essencialCatalogId, WorkoutStore } from '../../core/workout-store.service';
+import { PersonalEssentialService } from '../../core/personal-essential.service';
 import { CatalogShareService } from '../../core/catalog-share.service';
 import { catalogTemplate } from '../../core/catalog-import';
 import { SyncService } from '../../core/sync.service';
@@ -46,6 +47,7 @@ describe('catalog management', () => {
       providers: [
         provideRouter([]),
         { provide: SyncService, useValue: {
+          userId: signal<number | null>(null),
           userName: signal<string | null>('Teste'), online: signal(true), error: signal<string | null>(null),
           syncNow: jasmine.createSpy().and.resolveTo()
         } }
@@ -118,5 +120,19 @@ describe('catalog management', () => {
     expect(navigate).toHaveBeenCalledWith(['/shared', 'share-id']);
     await page.share(catalog);
     expect(page.error()).toContain('sincronizando');
+  });
+
+  it('personalizes the starter catalog when its priority is changed', async () => {
+    const store = TestBed.inject(WorkoutStore);
+    const starter = { ...catalog, id: essencialCatalogId };
+    store.catalogs.set([starter, other]);
+    const ensure = spyOn(TestBed.inject(PersonalEssentialService), 'ensure').and.resolveTo({
+      catalog: { ...starter, id: 'personal', order: -1 }, userId: 1
+    });
+    const save = spyOn(store, 'saveCatalog').and.resolveTo();
+    const page = TestBed.createComponent(CatalogsPage).componentInstance;
+    await page.move(starter, 1);
+    expect(ensure).toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 });

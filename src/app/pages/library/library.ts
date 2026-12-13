@@ -1,9 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Exercise, MuscleGroup, muscleGroups } from '../../core/models';
-import { WorkoutStore } from '../../core/workout-store.service';
+import { essencialCatalogId, WorkoutStore } from '../../core/workout-store.service';
+import { PersonalEssentialService } from '../../core/personal-essential.service';
+import { SyncService } from '../../core/sync.service';
+import { essencialExercises, essencialGroups } from '../../core/frango-essencial';
 import { equipmentCategoryLabel, muscleLabel } from '../../core/labels';
 import { LoadingIndicator } from '../../shared/loading-indicator';
 import { ExerciseGifPicker } from '../../shared/exercise-gif-picker';
@@ -17,9 +20,22 @@ import { UpdateGuard } from '../../core/update-guard.service';
 })
 export class LibraryPage {
   readonly store = inject(WorkoutStore);
-  readonly catalogId = inject(ActivatedRoute).snapshot.paramMap.get('catalogId') ?? '';
-  readonly catalog = computed(() => this.store.catalogs().find(item => item.id === this.catalogId));
-  readonly editableGroups = computed(() => this.store.selectableTrainingGroups().filter(group => !group.followedShareId));
+  private readonly router = inject(Router);
+  private readonly personalEssential = inject(PersonalEssentialService);
+  private readonly sync = inject(SyncService);
+  readonly catalogId = signal(inject(ActivatedRoute).snapshot.paramMap.get('catalogId') ?? '');
+  readonly catalog = computed(() => this.store.catalogs().find(item => item.id === this.catalogId()));
+  readonly editableGroups = computed(() => {
+    const groups = this.store.selectableTrainingGroups().filter(group => !group.followedShareId);
+    if (this.catalogId() !== essencialCatalogId) return groups;
+    const userId = this.sync.userId();
+    const personal = userId === null ? undefined : this.store.catalogs()
+      .find(item => item.id === `catalog-frango-essencial-user-${userId}`);
+    const exerciseIds = new Set((personal ?? this.catalog())?.exerciseIds ?? []);
+    const groupIds = new Set(this.store.exercises().filter(item => exerciseIds.has(item.id))
+      .flatMap(item => item.trainingGroupIds ?? []));
+    return groups.filter(group => groupIds.has(group.id));
+  });
   readonly catalogGroups = computed(() => {
     const ids = new Set(this.catalog()?.exerciseIds ?? []);
     const groupIds = new Set(this.store.exercises().filter(exercise => ids.has(exercise.id))
@@ -97,7 +113,13 @@ export class LibraryPage {
   }
 
   editGroup(groupId: string): void {
-    const group = this.store.trainingGroup(groupId);
+    const userId = this.sync.userId();
+    const personalId = userId === null ? '' : `catalog-frango-essencial-user-${userId}`;
+    const personalGroupId = userId === null ? '' : this.personalEssential.groupId(userId, groupId);
+    const group = (this.catalogId() === essencialCatalogId || essencialGroups.some(item => item.id === groupId)) &&
+      this.store.catalogs().some(item => item.id === personalId)
+      ? this.store.trainingGroup(personalGroupId) ?? this.store.trainingGroup(groupId)
+      : this.store.trainingGroup(groupId);
     if (!group) {
       return;
     }
@@ -125,8 +147,14 @@ export class LibraryPage {
 
     this.busyMessage.set('Salvando grupo...');
     try {
+      const needsPersonal = this.catalogId() === essencialCatalogId ||
+        essencialGroups.some(group => group.id === this.editingGroupId());
+      const personal = needsPersonal ? await this.personalEssential.ensure() : undefined;
       if (this.editingGroupId()) {
-        const existing = this.store.trainingGroup(this.editingGroupId()!);
+        const selectedId = this.editingGroupId()!;
+        const groupId = personal && !selectedId.startsWith(`personal-essential-${personal.userId}-`)
+          ? this.personalEssential.groupId(personal.userId, selectedId) : selectedId;
+        const existing = this.store.trainingGroup(groupId);
         if (existing) {
           await this.store.saveTrainingGroup({
             ...existing,
@@ -137,13 +165,14 @@ export class LibraryPage {
       } else {
         await this.store.addTrainingGroup(this.groupName(), regions);
       }
+      if (personal) await this.openPersonalCatalog(personal.catalog.id);
       this.editingGroupId.set(null);
       this.groupName.set('');
       this.groupRegions.set('');
       this.error.set('');
     } catch (error) {
       console.error('Não foi possível salvar o grupo.', error);
-      this.error.set('Não foi possível salvar o grupo. Tente novamente.');
+      this.error.set(error instanceof Error ? error.message : 'Não foi possível salvar o grupo. Tente novamente.');
     } finally {
       this.busyMessage.set('');
     }
@@ -166,35 +195,49 @@ export class LibraryPage {
     this.busyMessage.set('Salvando exercício...');
     try {
       const existing = this.editingExercise();
+      const needsPersonal = this.catalogId() === essencialCatalogId ||
+        (existing && essencialExercises.some(item => item.id === existing.id));
+      const personal = needsPersonal ? await this.personalEssential.ensure() : undefined;
+      const selectedGroup = this.selectedTrainingGroup();
+      const groupId = personal && (this.catalogGroups().some(group => group.id === selectedGroup) ||
+        essencialGroups.some(group => group.id === selectedGroup))
+        ? this.personalEssential.groupId(personal.userId, selectedGroup) : selectedGroup;
       if (existing) {
+        const exerciseId = personal && !existing.id.startsWith(`personal-essential-${personal.userId}-`)
+          ? this.personalEssential.exerciseId(personal.userId, existing.id) : existing.id;
+        const target = personal ? this.store.exercise(exerciseId) : existing;
+        if (!target || (personal && !personal.catalog.exerciseIds.includes(exerciseId))) {
+          throw new Error('Este exercício não está na sua cópia pessoal. Edite sua cópia diretamente.');
+        }
         await this.store.saveExercise({
-          ...existing,
+          ...target,
           name: this.name().trim(),
           muscleGroups: [...this.selectedMuscles()],
           movement: this.movement(),
           equipment: this.equipment().trim() || undefined,
-          trainingGroupIds: [this.selectedTrainingGroup()],
+          trainingGroupIds: [groupId],
           targetRegions: [...this.selectedTargets()],
           equipmentCategory: this.equipmentCategory() || undefined,
           imageDataUrl: this.imageDataUrl(),
           custom: true
-        }, { catalogId: this.catalogId, optional: this.optional() });
+        }, { catalogId: personal?.catalog.id ?? this.catalogId(), optional: this.optional() });
       } else {
         await this.store.addExercise(
           this.name(),
           [...this.selectedMuscles()],
           this.movement(),
           this.equipment(),
-          [this.selectedTrainingGroup()],
+          [groupId],
           [...this.selectedTargets()],
           this.equipmentCategory() || undefined,
-          this.catalogId,
+          personal?.catalog.id ?? this.catalogId(),
           this.imageDataUrl()
         );
       }
+      if (personal) await this.openPersonalCatalog(personal.catalog.id);
     } catch (error) {
       console.error('Não foi possível salvar o exercício.', error);
-      this.error.set('Não foi possível salvar o exercício. Tente novamente.');
+      this.error.set(error instanceof Error ? error.message : 'Não foi possível salvar o exercício. Tente novamente.');
       return;
     } finally {
       this.busyMessage.set('');
@@ -225,8 +268,18 @@ export class LibraryPage {
   }
 
   editExercise(exercise: Exercise): void {
+    const userId = this.sync.userId();
+    if (this.catalogId() === essencialCatalogId && userId !== null) {
+      const personalId = `catalog-frango-essencial-user-${userId}`;
+      const personal = this.store.catalogs().find(item => item.id === personalId);
+      const copyId = this.personalEssential.exerciseId(userId, exercise.id);
+      const copy = personal?.exerciseIds.includes(copyId) ? this.store.exercise(copyId) : undefined;
+      if (copy && personal) exercise = copy;
+    }
     this.editingExercise.set(exercise);
-    this.optional.set(this.catalog()?.optionalExerciseIds?.includes(exercise.id) ?? false);
+    const ownerCatalog = this.catalog()?.exerciseIds.includes(exercise.id) ? this.catalog() :
+      this.store.catalogs().find(item => item.exerciseIds.includes(exercise.id));
+    this.optional.set(ownerCatalog?.optionalExerciseIds?.includes(exercise.id) ?? false);
     this.name.set(exercise.name);
     this.movement.set(exercise.movement);
     this.equipment.set(exercise.equipment ?? '');
@@ -238,6 +291,11 @@ export class LibraryPage {
     this.error.set('');
     this.adding.set(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  private async openPersonalCatalog(id: string): Promise<void> {
+    if (!await this.router.navigate(['/library', id])) throw new Error('Não foi possível abrir sua cópia pessoal.');
+    this.catalogId.set(id);
   }
 
   prettyMuscle(muscle: string): string {

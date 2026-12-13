@@ -70,7 +70,7 @@ export const previousEssencialExercises: Exercise[] = rows.map(([name, group, re
 }));
 
 // Existing group IDs 1–5 must remain reserved for historical workouts.
-const groups = [
+const previousGroups = [
   ['1', 'Peito'], ['2', 'Costas'], ['3', 'Ombros'], ['6', 'Bíceps'],
   ['7', 'Tríceps'], ['8', 'Antebraço'], ['9', 'Quadríceps'],
   ['10', 'Posteriores da coxa'], ['11', 'Panturrilhas'], ['12', 'Glúteos'], ['13', 'Adutores']
@@ -85,16 +85,79 @@ const updatedGroupId = (index: number): string => {
   return `frango-essencial-group-${id}`;
 };
 
-export const essencialExercises: Exercise[] = previousEssencialExercises.map((exercise, index) => ({
+export const essencialV2Exercises: Exercise[] = previousEssencialExercises.map((exercise, index) => ({
   ...exercise, trainingGroupIds: [updatedGroupId(index)]
 }));
 
-export const essencialGroups: TrainingGroup[] = groups.map(([id, name]) => ({
+export const essencialV2Groups: TrainingGroup[] = previousGroups.map(([id, name]) => ({
   id: `frango-essencial-group-${id}`, name,
-  regions: [...new Set(essencialExercises.filter(exercise =>
+  regions: [...new Set(essencialV2Exercises.filter(exercise =>
     exercise.trainingGroupIds?.includes(`frango-essencial-group-${id}`)
   ).flatMap(exercise => exercise.targetRegions ?? []))],
   createdAt, custom: true
 }));
 
-export const essencialSearchTerms: [string, string][] = rows.map(row => [row[0], row[7]]);
+const groupNamesV3 = [
+  'Ombros', 'Core', 'Trapézio e antebraço', 'Peito', 'Costas',
+  'Bíceps', 'Tríceps', 'Quadríceps', 'Posteriores da coxa', 'Glúteos e panturrilhas'
+] as const;
+type Addition = [
+  name: string, group: typeof groupNamesV3[number], region: string, equipment: string,
+  category: NonNullable<Exercise['equipmentCategory']>, muscles: MuscleGroup[],
+  movement: Exercise['movement'], search: string
+];
+const additions: Addition[] = [
+  ['Desenvolvimento na máquina', 'Ombros', 'Deltoide anterior', 'Máquina', 'machine', ['shoulders'], 'push', 'machine shoulder press'],
+  ['Extensão lombar no banco romano', 'Core', 'Lombar', 'Banco romano', 'bodyweight', ['lower-back'], 'core', 'back extension roman chair'],
+  ['Extensão lombar na máquina', 'Core', 'Lombar', 'Máquina', 'machine', ['lower-back'], 'core', 'machine back extension'],
+  ['Abdominal supra na polia', 'Core', 'Abdominal supra', 'Polia', 'machine', ['core'], 'core', 'cable crunch'],
+  ['Abdominal supra no solo', 'Core', 'Abdominal supra', 'Solo', 'bodyweight', ['core'], 'core', 'floor crunch'],
+  ['Abdominal infra com elevação de quadril', 'Core', 'Abdominal infra', 'Solo', 'bodyweight', ['core'], 'core', 'reverse crunch'],
+  ['Prancha', 'Core', 'Estabilização', 'Solo', 'bodyweight', ['core'], 'core', 'plank'],
+  ['Voador (peck deck)', 'Peito', 'Peito médio', 'Máquina', 'machine', ['chest'], 'push', 'pec deck fly'],
+  ['Rosca de punho invertida com barra', 'Trapézio e antebraço', 'Extensores do antebraço', 'Barra', 'free', ['forearms'], 'pull', 'reverse wrist curl barbell'],
+  ['Rosca de punho invertida com halteres', 'Trapézio e antebraço', 'Extensores do antebraço', 'Halteres', 'free', ['forearms'], 'pull', 'reverse wrist curl dumbbell'],
+  ['Leg press 45°', 'Quadríceps', 'Vastos', 'Máquina', 'machine', ['quadriceps'], 'legs', '45 degree leg press'],
+  ['Panturrilha em pé na máquina', 'Glúteos e panturrilhas', 'Panturrilhas', 'Máquina', 'machine', ['calves'], 'legs', 'standing calf raise machine']
+];
+
+const groupIdV3 = (index: number) => `frango-essencial-group-${index + 14}`;
+const groupForOldExercise = (index: number): number => {
+  const number = index + 1;
+  return number <= 7 ? 3 : number <= 11 ? 4 : number <= 13 ? 2 : number <= 19 ? 0 :
+    number <= 23 ? 5 : number <= 29 ? 6 : number <= 34 ? 2 :
+    number <= 38 ? 7 : number <= 42 ? 8 : 9;
+};
+const regionForOldExercise = (exercise: Exercise, index: number): string[] => {
+  const number = index + 1;
+  if (number === 12 || number === 13) return ['Trapézio superior'];
+  if (number === 30 || number === 31) return ['Flexores do antebraço'];
+  if (number >= 32 && number <= 34) return ['Braquiorradial e antebraço'];
+  if (number === 37) return ['Reto femoral', 'Vastos'];
+  if (number >= 35 && number <= 38) return ['Vastos'];
+  if (number === 39 || number === 40) return ['Extensão de quadril'];
+  if (number === 41 || number === 42) return ['Flexão de joelho'];
+  return exercise.targetRegions ?? [];
+};
+
+export const essencialExercises: Exercise[] = [
+  ...essencialV2Exercises.map((exercise, index) => ({
+    ...exercise, trainingGroupIds: [groupIdV3(groupForOldExercise(index))],
+    targetRegions: regionForOldExercise(exercise, index)
+  })),
+  ...additions.map(([name, group, region, equipment, equipmentCategory, muscleGroups, movement], index): Exercise => ({
+    id: `frango-essencial-exercise-${rows.length + index + 1}`, name,
+    trainingGroupIds: [groupIdV3(groupNamesV3.indexOf(group))],
+    targetRegions: [region], equipment, equipmentCategory, muscleGroups, movement, custom: true
+  }))
+];
+
+export const essencialGroups: TrainingGroup[] = groupNamesV3.map((name, index) => ({
+  id: groupIdV3(index), name,
+  regions: [...new Set(essencialExercises.filter(exercise =>
+    exercise.trainingGroupIds?.includes(groupIdV3(index))
+  ).flatMap(exercise => exercise.targetRegions ?? []))],
+  createdAt, custom: true
+}));
+
+export const essencialSearchTerms: [string, string][] = [...rows, ...additions].map(row => [row[0], row[7]]);

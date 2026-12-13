@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Exercise, Workout } from '../../core/models';
-import { WorkoutStore } from '../../core/workout-store.service';
+import { essencialCatalogId, WorkoutStore } from '../../core/workout-store.service';
+import { PersonalEssentialService } from '../../core/personal-essential.service';
 import { legacyTrainingGroups } from '../../core/seed-data';
 import { getDatabase } from '../../core/database';
 import { WorkoutPage } from './workout';
@@ -130,6 +131,40 @@ describe('WorkoutPage exercise entry', () => {
     };
     page = TestBed.runInInjectionContext(() => new WorkoutPage());
     page.localWorkout.set(workout);
+  });
+
+  it('moves an active starter workout to the personal copy before adding an exercise', async () => {
+    const service = TestBed.inject(PersonalEssentialService);
+    const copyGroup = service.groupId(7, 'group');
+    const copyExercise = service.exerciseId(7, 'exercise');
+    const catalog = {
+      id: 'personal', name: 'Frango Essencial: Ana', gymNames: [], exerciseIds: [copyExercise], order: 0, createdAt: ''
+    };
+    spyOn(service, 'ensure').and.resolveTo({ catalog, userId: 7 });
+    store.trainingGroups.update(groups => [...groups, {
+      id: copyGroup, name: 'Peito', regions: ['Superior'], createdAt: ''
+    }]);
+    store.exercises.update(items => [...items, {
+      ...items[0], id: copyExercise, trainingGroupIds: [copyGroup]
+    }]);
+    workout.catalogId = essencialCatalogId;
+    workout.exercises[0].maxWeight = 20;
+    spyOn(store, 'saveWorkout').and.resolveTo();
+    const add = spyOn(store, 'addExercise').and.resolveTo({
+      id: 'new', name: 'Novo', trainingGroupIds: [copyGroup],
+      targetRegions: ['Superior'], muscleGroups: ['chest'], movement: 'push'
+    });
+    const addToWorkout = spyOn(page, 'addExercise').and.resolveTo();
+    page.newExerciseName.set('Novo');
+    page.newExerciseGroup.set('group');
+    page.newExerciseRegion.set('Superior');
+    await page.createExerciseInWorkout();
+    expect(page.localWorkout()?.catalogId).toBe(catalog.id);
+    expect(page.localWorkout()?.trainingGroupIds).toEqual([copyGroup]);
+    expect(page.localWorkout()?.exercises[0].exerciseId).toBe(copyExercise);
+    expect(add).toHaveBeenCalledWith('Novo', ['chest'], 'push', '', [copyGroup], ['Superior'],
+      undefined, catalog.id, undefined);
+    expect(addToWorkout).toHaveBeenCalledWith('new');
   });
 
   it('blocks adding another exercise and finishing until required fields are filled', async () => {

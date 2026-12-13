@@ -24,9 +24,10 @@ describe('Home', () => {
     expect(page.textContent).not.toContain('FECHAMENTO SEMANAL');
     expect(page.querySelector('a[href="/history"]')?.textContent).toContain('1.335,5 kg');
     expect(page.querySelector('a[href="/history"]')?.textContent).toContain('Parabéns, franguinho!');
-    expect(page.querySelector('a[href="/history"]')?.textContent).toContain('10 repetições por série');
+    expect(page.querySelector('a[href="/history"]')?.textContent).not.toContain('10 repetições por série');
     expect(page.querySelector('a[href="/library"]')?.textContent).toContain('Gerenciar treinos');
     expect(page.querySelector('a[href="/settings"]')?.textContent).toContain('Conta e configurações');
+    expect(page.querySelector('a[href="/settings"]')?.textContent).toContain('Ajusta aí, frango!');
     weeklyWeight.and.returnValue(0);
     fixture.detectChanges();
     expect(page.querySelector('a[href="/history"]')?.textContent).toContain('Bora começar, franguinho!');

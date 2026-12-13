@@ -2,7 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ExerciseCatalog } from '../../core/models';
-import { WorkoutStore } from '../../core/workout-store.service';
+import { essencialCatalogId, WorkoutStore } from '../../core/workout-store.service';
+import { PersonalEssentialService } from '../../core/personal-essential.service';
 import { catalogTemplate, ImportedExercise, readCatalogWorkbook } from '../../core/catalog-import';
 import { SyncService } from '../../core/sync.service';
 import { equipmentCategoryLabel } from '../../core/labels';
@@ -20,6 +21,7 @@ export class CatalogsPage {
   readonly store = inject(WorkoutStore);
   readonly sync = inject(SyncService);
   private readonly router = inject(Router);
+  private readonly personalEssential = inject(PersonalEssentialService);
   readonly editing = signal<ExerciseCatalog | null>(null);
   readonly creating = signal(false);
   readonly name = signal('');
@@ -52,8 +54,11 @@ export class CatalogsPage {
   edit(catalog: ExerciseCatalog): void {
     this.editing.set(catalog);
     this.duplicate.set(null);
-    this.name.set(catalog.name);
-    this.gyms.set(catalog.gymNames.join('; '));
+    const userId = this.sync.userId();
+    const personal = catalog.id === essencialCatalogId && userId != null
+      ? this.store.catalogs().find(item => item.id === `catalog-frango-essencial-user-${userId}`) : undefined;
+    this.name.set(personal?.name ?? catalog.name);
+    this.gyms.set((personal ?? catalog).gymNames.join('; '));
     this.error.set('');
     this.imported.set([]);
     this.creating.set(true);
@@ -84,7 +89,14 @@ export class CatalogsPage {
       const duplicate = this.duplicate();
       const imported = this.imported();
       if (current) {
-        await this.store.saveCatalog({ ...current, name: this.name(), gymNames });
+        if (current.id === essencialCatalogId) {
+          const { catalog } = await this.personalEssential.ensure();
+          await this.store.saveCatalog({
+            ...catalog, name: this.name().trim() === current.name ? catalog.name : this.name(), gymNames
+          });
+        } else {
+          await this.store.saveCatalog({ ...current, name: this.name(), gymNames });
+        }
       } else if (duplicate) {
         await this.store.duplicateCatalog(duplicate, this.name(), gymNames);
       } else if (imported.length) {
@@ -160,6 +172,10 @@ export class CatalogsPage {
     this.busy.set(true);
     this.error.set('');
     try {
+      if (catalog.id === essencialCatalogId) {
+        await this.personalEssential.ensure();
+        return;
+      }
       // Assign distinct positions even when synchronized catalogs share an order.
       const sorted = [...items];
       [sorted[index], sorted[index + offset]] = [sorted[index + offset], sorted[index]];

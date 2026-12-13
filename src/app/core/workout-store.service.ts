@@ -17,7 +17,7 @@ import {
   legacyExercises, legacyTrainingGroups, seedExercises, seedTrainingGroups
 } from './seed-data';
 import { ImportedExercise } from './catalog-import';
-import { essencialExercises, essencialGroups, previousEssencialExercises } from './frango-essencial';
+import { essencialExercises, essencialGroups, essencialV2Exercises, essencialV2Groups, previousEssencialExercises } from './frango-essencial';
 
 const legacyExerciseIds = new Set(legacyExercises.map((exercise) => exercise.id));
 export const defaultCatalogId = 'catalog-bora-frango';
@@ -130,6 +130,7 @@ export class WorkoutStore {
     await transaction.done;
     await this.migrateEssentialAnimations('frango-essencial-animations-v2');
     await this.migrateEssentialGroups('frango-essencial-groups-v2');
+    await this.migrateEssentialV3('frango-essencial-v3');
 
     await this.refresh();
     this.ready.set(true);
@@ -168,7 +169,7 @@ export class WorkoutStore {
     const updates = new Map<string, { before: Exercise; after: Exercise }>();
     let pendingEdits = false;
     for (const [index, original] of previousEssencialExercises.entries()) {
-      const desired = essencialExercises[index];
+      const desired = essencialV2Exercises[index];
       if (original.trainingGroupIds?.[0] === desired.trainingGroupIds?.[0] ||
           !catalog.exerciseIds.includes(original.id)) continue;
       const current = await tx.objectStore('exercises').get(original.id);
@@ -188,14 +189,14 @@ export class WorkoutStore {
         pendingEdits = true;
         continue;
       }
-      const group = essencialGroups.find(item => item.id === desired.trainingGroupIds?.[0])!;
+      const group = essencialV2Groups.find(item => item.id === desired.trainingGroupIds?.[0])!;
       const existing = await tx.objectStore('trainingGroups').get(group.id);
       if (existing && JSON.stringify(existing) !== JSON.stringify(group)) continue;
       updates.set(current.id, { before: current, after: { ...current, trainingGroupIds: desired.trainingGroupIds } });
     }
     if (updates.size) {
       const needed = new Set([...updates.values()].flatMap(update => update.after.trainingGroupIds ?? []));
-      for (const group of essencialGroups.filter(item => needed.has(item.id))) {
+      for (const group of essencialV2Groups.filter(item => needed.has(item.id))) {
         if (!await tx.objectStore('trainingGroups').get(group.id)) {
           await tx.objectStore('trainingGroups').put(group);
         }
@@ -235,6 +236,121 @@ export class WorkoutStore {
     await tx.done;
   }
 
+  async migrateEssentialV3(marker: string): Promise<void> {
+    const db = await getDatabase();
+    const tx = db.transaction(['catalogs', 'exercises', 'trainingGroups', 'workouts', 'syncQueue', 'metadata'], 'readwrite');
+    const metadata = tx.objectStore('metadata');
+    const catalogStore = tx.objectStore('catalogs');
+    const exercises = tx.objectStore('exercises');
+    const groups = tx.objectStore('trainingGroups');
+    const queue = tx.objectStore('syncQueue');
+    if (await metadata.get(marker)) {
+      await tx.done;
+      return;
+    }
+    const catalog = await catalogStore.get(essencialCatalogId);
+    if (!catalog) {
+      await tx.done;
+      return;
+    }
+    const workouts = await tx.objectStore('workouts').getAll();
+    if (workouts.some(workout => workout.status === 'active' && workout.catalogId === catalog.id) ||
+        await queue.get(`catalog:${catalog.id}`)) {
+      await tx.done;
+      return;
+    }
+    for (const original of essencialV2Exercises) {
+      if (catalog.exerciseIds.includes(original.id) && await queue.get(`exercise:${original.id}`)) {
+        await tx.done;
+        return;
+      }
+    }
+    for (const group of essencialV2Groups) {
+      if (await queue.get(`training-group:${group.id}`)) {
+        await tx.done;
+        return;
+      }
+    }
+    const updates = new Map<string, Exercise>();
+    for (const [index, original] of essencialV2Exercises.entries()) {
+      if (!catalog.exerciseIds.includes(original.id)) continue;
+      const current = await exercises.get(original.id);
+      const oldGroup = await groups.get(original.trainingGroupIds![0]);
+      const expectedGroup = essencialV2Groups.find(group => group.id === oldGroup?.id);
+      if (!current || !expectedGroup || JSON.stringify(oldGroup) !== JSON.stringify(expectedGroup) ||
+          JSON.stringify(current.trainingGroupIds) !== JSON.stringify(original.trainingGroupIds) ||
+          JSON.stringify(current.targetRegions) !== JSON.stringify(original.targetRegions)) continue;
+      updates.set(current.id, current);
+    }
+    const additions = essencialExercises.slice(essencialV2Exercises.length);
+    const addedIds: string[] = [];
+    for (const addition of additions) {
+      if (catalog.exerciseIds.includes(addition.id)) continue;
+      const existing = await exercises.get(addition.id);
+      if (existing && JSON.stringify(existing) !== JSON.stringify(addition)) {
+        await tx.done;
+        throw new Error('Um novo exercício do Frango Essencial já existe com dados diferentes. Revise seus dados antes de atualizar.');
+      }
+      addedIds.push(addition.id);
+    }
+    if (updates.size || addedIds.length) {
+      for (const group of essencialGroups) {
+        const existing = await groups.get(group.id);
+        if (existing && JSON.stringify(existing) !== JSON.stringify(group)) {
+          await tx.done;
+          throw new Error('Um novo grupo do Frango Essencial já existe com dados diferentes. Revise seus dados antes de atualizar.');
+        }
+      }
+      for (const group of essencialGroups) {
+        await groups.put(group);
+        await queue.put({
+          id: `training-group:${group.id}`, type: 'training-group', entityId: group.id,
+          createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(), essentialGroupCreate: true
+        });
+      }
+      for (const workout of workouts) {
+        let changed = false;
+        const entries = workout.exercises.map(entry => {
+          const previous = updates.get(entry.exerciseId);
+          if (!previous || entry.exerciseSnapshot) return entry;
+          changed = true;
+          return { ...entry, exerciseSnapshot: structuredClone(previous) };
+        });
+        if (changed) {
+          await tx.objectStore('workouts').put({ ...workout, exercises: entries });
+          await queue.put({
+            id: `workout:${workout.id}`, type: 'workout', entityId: workout.id,
+            createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID()
+          });
+        }
+      }
+      for (const [index, desired] of essencialV2Exercises.entries()) {
+        const current = updates.get(desired.id);
+        if (!current) continue;
+        const next = essencialExercises[index];
+        await exercises.put({ ...current, trainingGroupIds: next.trainingGroupIds, targetRegions: next.targetRegions });
+        await queue.put({
+          id: `exercise:${current.id}`, type: 'exercise', entityId: current.id,
+          createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(), previousExercise: current
+        });
+      }
+      for (const addition of additions.filter(item => addedIds.includes(item.id))) {
+        await exercises.put(addition);
+        await queue.put({
+          id: `exercise:${addition.id}`, type: 'exercise', entityId: addition.id,
+          createdAt: new Date().toISOString(), attempts: 0, changeId: crypto.randomUUID(), previousExercise: null
+        });
+      }
+      if (addedIds.length) {
+        const updated = { ...catalog, exerciseIds: [...catalog.exerciseIds, ...addedIds] };
+        await catalogStore.put(updated);
+        await queue.put(catalogSyncChange(updated, catalog));
+      }
+    }
+    await metadata.put({ key: marker, pending: false });
+    await tx.done;
+  }
+
   private async migrateEssentialImages(
     marker: string, images: Record<string, string>, previousImages: Record<string, string> = {}
   ): Promise<void> {
@@ -255,7 +371,8 @@ export class WorkoutStore {
         const unchangedImage = !Object.prototype.hasOwnProperty.call(current, 'imageDataUrl') ||
           (!!imageDataUrl && imageDataUrl === previousImages[current.id]);
         if (unchangedImage && (comparable(details) === comparable(original) ||
-            comparable(details) === comparable(previousEssencialExercises[index]))) {
+            (essencialV2Exercises[index] && comparable(details) === comparable(essencialV2Exercises[index])) ||
+            (previousEssencialExercises[index] && comparable(details) === comparable(previousEssencialExercises[index])))) {
           updates.set(current.id, current);
         }
       }
@@ -559,6 +676,10 @@ export class WorkoutStore {
       await transaction.done;
       throw new Error('Este catálogo é acompanhado e não pode ser editado.');
     }
+    if (catalog.id === essencialCatalogId) {
+      await transaction.done;
+      throw new Error('Personalize uma cópia do Frango Essencial para adicionar exercícios.');
+    }
     await transaction.objectStore('exercises').put(exercise);
     const updatedCatalog = { ...catalog, exerciseIds: [...catalog.exerciseIds, exercise.id] };
     await transaction.objectStore('catalogs').put(updatedCatalog);
@@ -595,6 +716,15 @@ export class WorkoutStore {
     const db = await getDatabase();
     const tx = db.transaction(['catalogs', 'syncQueue'], 'readwrite');
     const previous = await tx.objectStore('catalogs').get(updated.id);
+    if (previous?.id === essencialCatalogId && (
+      updated.name !== previous.name ||
+      JSON.stringify(updated.gymNames) !== JSON.stringify(previous.gymNames) ||
+      JSON.stringify(updated.exerciseIds) !== JSON.stringify(previous.exerciseIds) ||
+      JSON.stringify(updated.optionalExerciseIds ?? []) !== JSON.stringify(previous.optionalExerciseIds ?? [])
+    )) {
+      await tx.done;
+      throw new Error('Personalize uma cópia do Frango Essencial para alterar o catálogo.');
+    }
     if (previous?.followedShareId && (
       updated.name !== previous.name ||
       JSON.stringify(updated.gymNames) !== JSON.stringify(previous.gymNames) ||
@@ -632,6 +762,9 @@ export class WorkoutStore {
   async saveExercise(exercise: Exercise, catalogPreference?: { catalogId: string; optional: boolean }): Promise<void> {
     const name = exercise.name.trim();
     if (!name) throw new Error('Informe o nome do exercício.');
+    if (essencialExercises.some(item => item.id === exercise.id)) {
+      throw new Error('Personalize uma cópia do Frango Essencial para editar este exercício.');
+    }
     const db = await getDatabase();
     const tx = db.transaction(['exercises', 'workouts', 'catalogs', 'syncQueue'], 'readwrite');
     const previous = await tx.objectStore('exercises').get(exercise.id);
@@ -644,6 +777,10 @@ export class WorkoutStore {
       throw new Error('Este exercício pertence a um catálogo acompanhado.');
     }
     const catalog = catalogPreference ? await tx.objectStore('catalogs').get(catalogPreference.catalogId) : undefined;
+    if (catalog?.id === essencialCatalogId) {
+      await tx.done;
+      throw new Error('Personalize uma cópia do Frango Essencial para editar exercícios.');
+    }
     if (catalogPreference && (!catalog || catalog.followedShareId || !catalog.exerciseIds.includes(exercise.id))) {
       await tx.done;
       throw new Error('Este exercício não pertence a um catálogo editável.');
@@ -801,6 +938,9 @@ export class WorkoutStore {
   }
 
   async saveTrainingGroup(group: TrainingGroup): Promise<void> {
+    if (essencialGroups.some(item => item.id === group.id)) {
+      throw new Error('Personalize uma cópia do Frango Essencial para editar seus grupos.');
+    }
     const db = await getDatabase();
     const transaction = db.transaction(
       ['trainingGroups', 'exercises', 'workouts', 'syncQueue'],
@@ -863,12 +1003,13 @@ export class WorkoutStore {
         }
       }
     }
+    const pendingGroup = await transaction.objectStore('syncQueue').get(`training-group:${group.id}`);
     await transaction.objectStore('syncQueue').put({
       id: `training-group:${group.id}`,
       type: 'training-group',
       entityId: group.id,
       createdAt: new Date().toISOString(),
-      attempts: 0, changeId: crypto.randomUUID()
+      attempts: 0, changeId: crypto.randomUUID(), essentialGroupCreate: pendingGroup?.essentialGroupCreate
     });
     await transaction.done;
     this.trainingGroups.update((groups) =>
@@ -962,15 +1103,32 @@ export class WorkoutStore {
     const catalog = this.catalogs().find(item => item.id === catalogId);
     const exercises = catalog ? this.exercises().filter(item => catalog.exerciseIds.includes(item.id)) : this.exercises();
     const optional = new Set(catalog?.optionalExerciseIds ?? []);
-    const trained = this.trainedGroupIds(previousWorkouts);
+    const trained = this.trainedGroupIds(previousWorkouts, catalog);
     return this.recommendationGroups(catalog, exercises, optional)
       .filter(group => !trained.has(group.id))
       .map((group) => group.name);
   }
 
-  private trainedGroupIds(workouts: Workout[]): Set<string> {
+  private recommendationExercise(workout: Workout, entry: WorkoutExercise, catalog?: ExerciseCatalog): Exercise | undefined {
+    const historical = this.workoutExercise(entry);
+    if (!historical || workout.catalogId !== essencialCatalogId || !catalog) return historical;
+    const index = previousEssencialExercises.findIndex(item => item.id === entry.exerciseId);
+    if (index < 0) return historical;
+    const versions = [previousEssencialExercises[index], essencialV2Exercises[index], essencialExercises[index]];
+    const isKnownAssignment = versions.some(version =>
+      JSON.stringify(version.trainingGroupIds) === JSON.stringify(historical.trainingGroupIds) &&
+      JSON.stringify(version.targetRegions) === JSON.stringify(historical.targetRegions));
+    if (!isKnownAssignment) return historical;
+    const personalUserId = catalog.id.match(/^catalog-frango-essencial-user-(\d+)$/)?.[1];
+    const targetId = personalUserId ? `personal-essential-${personalUserId}-${entry.exerciseId}` : entry.exerciseId;
+    if ((catalog.id !== essencialCatalogId && !personalUserId) || !catalog.exerciseIds.includes(targetId)) return historical;
+    const current = this.exercise(targetId);
+    return current ? { ...historical, id: current.id, trainingGroupIds: current.trainingGroupIds, targetRegions: current.targetRegions } : historical;
+  }
+
+  private trainedGroupIds(workouts: Workout[], catalog?: ExerciseCatalog): Set<string> {
     return new Set(workouts.flatMap(workout => workout.exercises.filter(isExerciseRecorded)
-      .flatMap(entry => this.workoutExercise(entry)?.trainingGroupIds ?? [])));
+      .flatMap(entry => this.recommendationExercise(workout, entry, catalog)?.trainingGroupIds ?? [])));
   }
 
   private recommendationGroups(catalog: ExerciseCatalog | undefined, exercises: Exercise[], optional: Set<string>): TrainingGroup[] {
@@ -997,7 +1155,7 @@ export class WorkoutStore {
     const exercises = catalog ? this.exercises().filter(exercise => catalog.exerciseIds.includes(exercise.id)) : this.exercises();
     const optional = new Set(catalog?.optionalExerciseIds ?? []);
     const groups = this.recommendationGroups(catalog, exercises, optional);
-    const trainedGroupIds = this.trainedGroupIds(currentWeek);
+    const trainedGroupIds = this.trainedGroupIds(currentWeek, catalog);
     const defaultOrder = [
       'catalog-chest',
       'catalog-biceps',
@@ -1016,10 +1174,10 @@ export class WorkoutStore {
         missingRegions: this.requiredRegions(group, exercises, optional),
         reason: 'Esse grupo ainda não foi treinado nesta semana' };
     }
-    const recorded = currentWeek.flatMap(workout => workout.exercises.filter(isExerciseRecorded));
+    const recorded = currentWeek.flatMap(workout => workout.exercises.filter(isExerciseRecorded)
+      .map(entry => ({ entry, exercise: this.recommendationExercise(workout, entry, catalog) })));
     for (const trainedGroup of groups) {
-      const covered = new Set(recorded.flatMap(entry => {
-        const exercise = this.workoutExercise(entry);
+      const covered = new Set(recorded.flatMap(({ exercise }) => {
         return exercise?.trainingGroupIds?.includes(trainedGroup.id) ? exercise.targetRegions ?? [] : [];
       }));
       const missingRegions = this.requiredRegions(trainedGroup, exercises, optional).filter(region => !covered.has(region));
@@ -1028,7 +1186,7 @@ export class WorkoutStore {
         reason: 'Todas as outras áreas obrigatórias já foram treinadas nesta semana'
       };
     }
-    const done = new Set(recorded.map(entry => entry.exerciseId));
+    const done = new Set(recorded.flatMap(({ entry, exercise }) => [entry.exerciseId, ...(exercise ? [exercise.id] : [])]));
     const extra = exercises.find(exercise => optional.has(exercise.id) && !done.has(exercise.id));
     const optionalGroup = extra?.trainingGroupIds?.map(id => this.trainingGroup(id)).find(Boolean);
     if (optionalGroup && extra) return {

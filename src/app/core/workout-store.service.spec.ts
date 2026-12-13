@@ -1,6 +1,7 @@
-import { defaultCatalogId, WorkoutStore } from './workout-store.service';
+import { defaultCatalogId, essencialCatalogId, WorkoutStore } from './workout-store.service';
 import { Exercise, isExerciseRecorded, TrainingGroup, Workout } from './models';
 import { getDatabase } from './database';
+import { essencialExercises, essencialGroups, essencialV2Exercises } from './frango-essencial';
 
 describe('WorkoutStore catalog import', () => {
   it('saves only selected imported group regions and queues the group for sync', async () => {
@@ -108,6 +109,46 @@ describe('WorkoutStore recommendations', () => {
     );
 
     expect(recommendation.group?.id).toBe(triceps.id);
+  });
+
+  it('recognizes old starter workout snapshots after regrouping and in the personal copy', () => {
+    const bicepExercise = essencialExercises[19];
+    const tricepExercise = essencialExercises[23];
+    const bicepGroup = essencialGroups.find(group => group.id === bicepExercise.trainingGroupIds?.[0])!;
+    const tricepGroup = essencialGroups.find(group => group.id === tricepExercise.trainingGroupIds?.[0])!;
+    const personalPrefix = 'personal-essential-7-';
+    const personalExercises = [bicepExercise, tricepExercise].map(item => ({
+      ...item, id: personalPrefix + item.id, trainingGroupIds: item.trainingGroupIds?.map(id => personalPrefix + id)
+    }));
+    const personalGroups = [bicepGroup, tricepGroup].map(group => ({ ...group, id: personalPrefix + group.id }));
+    const source = {
+      id: essencialCatalogId, name: 'Frango Essencial', gymNames: [],
+      exerciseIds: [bicepExercise.id, tricepExercise.id], order: 0, createdAt: ''
+    };
+    const personal = {
+      ...source, id: 'catalog-frango-essencial-user-7', exerciseIds: personalExercises.map(item => item.id)
+    };
+    store.trainingGroups.set([bicepGroup, tricepGroup, ...personalGroups]);
+    store.exercises.set([bicepExercise, tricepExercise, ...personalExercises]);
+    store.catalogs.set([source, personal]);
+    const workout = completedWorkout('2025-01-10T12:00:00.000Z', bicepGroup.id);
+    workout.catalogId = essencialCatalogId;
+    workout.exercises[0].exerciseId = bicepExercise.id;
+    workout.exercises[0].exerciseSnapshot = essencialV2Exercises[19];
+    store.workouts.set([workout]);
+    const now = new Date('2025-01-10T18:00:00.000Z');
+    expect(store.nextTrainingRecommendation(now, source.id).group?.id).toBe(tricepGroup.id);
+    expect(store.nextTrainingRecommendation(now, personal.id).group?.id).toBe(personalGroups[1].id);
+
+    const unrelated = { ...source, id: 'another-catalog' };
+    store.catalogs.set([source, personal, unrelated]);
+    expect(store.nextTrainingRecommendation(now, unrelated.id).group?.id).toBe(bicepGroup.id);
+
+    workout.exercises[0].exerciseSnapshot = {
+      ...essencialV2Exercises[19], trainingGroupIds: [tricepGroup.id], targetRegions: ['Personalizada']
+    };
+    store.workouts.set([{ ...workout }]);
+    expect(store.nextTrainingRecommendation(now, source.id).group?.id).toBe(bicepGroup.id);
   });
 
   it('recommends after all selected groups and finds missing regions per group', () => {
