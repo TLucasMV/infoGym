@@ -4,25 +4,17 @@ import { LoadingIndicator } from './loading-indicator';
 import { exerciseSearchTerm } from './exercise-search-terms';
 import { broaderExerciseSearch, GifResult, rankExerciseResults } from './exercise-result-ranking';
 
+type ImageResult = GifResult & { source: 'open' | 'exercisedb' };
+
 @Component({
   selector: 'app-exercise-gif-picker',
   imports: [FormsModule, LoadingIndicator],
   template: `
     <div class="gif-picker">
       <strong>Buscar animação do exercício</strong>
-      <label>Fonte
-        <select [ngModel]="provider()" (ngModelChange)="changeProvider($event)">
-          <option value="open">Biblioteca gratuita</option>
-          <option value="exercisedb">ExerciseDB</option>
-        </select>
-      </label>
-      @if (provider() === 'open') {
-        <p>As figuras são simplificadas. Confira se o movimento e o equipamento estão corretos.</p>
-      } @else {
-        <p>O termo de busca será enviado ao ExerciseDB. Confira o movimento e o equipamento.</p>
-      }
+      <p>Confira se o movimento e o equipamento estão corretos. Ao buscar, o termo também será enviado ao ExerciseDB.</p>
       @if (suggested()) { <p>Sugestão em inglês baseada no nome do exercício. Você pode alterar a busca.</p> }
-      <form class="gif-search" (ngSubmit)="search()">
+      <form class="gif-search" (ngSubmit)="search(true)">
         <input aria-label="Buscar animação" [ngModel]="query()" (ngModelChange)="query.set($event)" name="gifQuery" maxlength="150" />
         <button class="secondary" type="submit" [disabled]="loading() || selecting() || !query().trim()">Buscar animação</button>
       </form>
@@ -35,20 +27,16 @@ import { broaderExerciseSearch, GifResult, rankExerciseResults } from './exercis
       @if (broaderQuery()) { <p>Também buscamos por “{{ broaderQuery() }}”. Confira o movimento e o equipamento.</p> }
       @if (results().length) {
         <div class="gif-results" aria-label="GIFs encontrados">
-          @for (result of results(); track result.id) {
+          @for (result of results(); track result.source + result.id) {
             <button type="button" class="gif-option" [disabled]="selecting()" (click)="select(result)"
               [attr.aria-label]="'Escolher GIF: ' + result.name">
-              <img [src]="imageUrl(result.id)" [alt]="result.name" loading="lazy" (error)="previewFailed()" />
-              <span>{{ result.name }}</span>
+              <img [src]="imageUrl(result)" [alt]="result.name" loading="lazy" (error)="previewFailed()" />
+              <span>{{ result.name }} · {{ result.source === 'open' ? 'Open Exercise Figures' : 'ExerciseDB' }}</span>
             </button>
           }
         </div>
       }
-      @if (provider() === 'open') {
-        <small>Figuras: <a href="https://github.com/AbanoubAmir/open-exercise-figures" target="_blank" rel="noopener noreferrer">Open Exercise Figures</a> (CC0).</small>
-      } @else {
-        <small>GIFs por <a href="https://ascendapi.com" target="_blank" rel="noopener noreferrer">AscendAPI / ExerciseDB</a>.</small>
-      }
+      <small>Figuras: <a href="https://github.com/AbanoubAmir/open-exercise-figures" target="_blank" rel="noopener noreferrer">Open Exercise Figures</a> (CC0) · GIFs: <a href="https://ascendapi.com" target="_blank" rel="noopener noreferrer">AscendAPI / ExerciseDB</a>.</small>
     </div>
   `,
   styles: [`
@@ -71,12 +59,11 @@ export class ExerciseGifPicker implements OnDestroy {
   readonly query = signal('');
   readonly suggested = signal(false);
   readonly broaderQuery = signal('');
-  readonly results = signal<GifResult[]>([]);
+  readonly results = signal<ImageResult[]>([]);
   readonly loading = signal(false);
   readonly selecting = signal(false);
   readonly searched = signal(false);
   readonly error = signal('');
-  readonly provider = signal<'open' | 'exercisedb'>('open');
   private searchAbort?: AbortController;
   private selectionAbort?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
@@ -103,17 +90,7 @@ export class ExerciseGifPicker implements OnDestroy {
     this.cancel();
   }
 
-  changeProvider(provider: 'open' | 'exercisedb'): void {
-    this.cancel();
-    this.provider.set(provider);
-    this.results.set([]);
-    this.error.set('');
-    this.searched.set(false);
-    this.broaderQuery.set('');
-    if (this.query().trim()) void this.search();
-  }
-
-  async search(): Promise<void> {
+  async search(includeOnline = false): Promise<void> {
     const name = this.query().trim();
     if (!name || name.length > 150) return;
     this.cancel();
@@ -126,11 +103,14 @@ export class ExerciseGifPicker implements OnDestroy {
     this.searched.set(false);
     this.broaderQuery.set('');
     try {
-      const request = async (term: string): Promise<GifResult[]> => {
-        if (this.provider() === 'open') {
-          const { openExerciseCatalog } = await import('./open-exercise-catalog');
-          return openExerciseCatalog;
-        }
+      const { openExerciseCatalog } = await import('./open-exercise-catalog');
+      const local = rankExerciseResults(name, openExerciseCatalog)
+        .map(item => ({ ...item, source: 'open' as const }));
+      if (version !== this.version) return;
+      this.results.set(local);
+      this.searched.set(true);
+      if (!includeOnline) return;
+      const request = async (term: string): Promise<ImageResult[]> => {
         const response = await fetch('/api/exercise-images/search', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: term }), signal: controller.signal
@@ -142,7 +122,7 @@ export class ExerciseGifPicker implements OnDestroy {
           !item || typeof item.id !== 'string' || !/^[A-Za-z0-9]{1,32}$/.test(item.id) || typeof item.name !== 'string')) {
           throw new Error('A resposta da busca é inválida. Tente novamente.');
         }
-        return data;
+        return data.map(item => ({ id: item.id, name: item.name, source: 'exercisedb' as const }));
       };
       let matches = rankExerciseResults(name, await request(name));
       const broader = broaderExerciseSearch(name);
@@ -152,7 +132,7 @@ export class ExerciseGifPicker implements OnDestroy {
         if (version === this.version) this.broaderQuery.set(broader);
       }
       if (version === this.version) {
-        this.results.set(matches);
+        this.results.set([...local, ...matches]);
         this.searched.set(true);
       }
     } catch (error) {
@@ -165,18 +145,18 @@ export class ExerciseGifPicker implements OnDestroy {
     }
   }
 
-  imageUrl(id: string): string {
-    if (this.provider() === 'open') {
-      return `https://raw.githubusercontent.com/AbanoubAmir/open-exercise-figures/e70493854afa3a8ceb6d049e975b81f0c9d08f8c/animations/${encodeURIComponent(id)}.webp`;
+  imageUrl(result: ImageResult): string {
+    if (result.source === 'open') {
+      return `https://raw.githubusercontent.com/AbanoubAmir/open-exercise-figures/e70493854afa3a8ceb6d049e975b81f0c9d08f8c/animations/${encodeURIComponent(result.id)}.webp`;
     }
-    return `/api/exercise-images/${encodeURIComponent(id)}`;
+    return `/api/exercise-images/${encodeURIComponent(result.id)}`;
   }
 
   previewFailed(): void {
     this.error.set('Não foi possível carregar uma prévia. Verifique a conexão ou aguarde antes de tentar novamente.');
   }
 
-  async select(result: GifResult): Promise<void> {
+  async select(result: ImageResult): Promise<void> {
     if (this.selecting()) return;
     const version = this.version;
     const controller = new AbortController();
@@ -185,11 +165,11 @@ export class ExerciseGifPicker implements OnDestroy {
     this.workingChange.emit(true);
     this.error.set('');
     try {
-      const response = await fetch(this.imageUrl(result.id), { signal: controller.signal });
+      const response = await fetch(this.imageUrl(result), { signal: controller.signal });
       if (response.status === 429) throw new Error('Muitos GIFs solicitados. Aguarde um pouco e tente novamente.');
       if (!response.ok) throw new Error('Não foi possível carregar o GIF. Tente novamente.');
       const blob = await response.blob();
-      const expectedType = this.provider() === 'open' ? 'image/webp' : 'image/gif';
+      const expectedType = result.source === 'open' ? 'image/webp' : 'image/gif';
       if (blob.type !== expectedType || blob.size > 1024 * 1024) {
         throw new Error('A animação é inválida ou ultrapassa 1 MB.');
       }

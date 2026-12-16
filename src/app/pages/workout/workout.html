@@ -296,51 +296,40 @@
       <p class="form-error" role="alert">{{ entryError() }}</p>
     }
 
-    @if (nextExercise(); as suggestion) {
-      <section class="next-exercise panel" aria-label="Sugestão de próximo exercício">
-        <span class="eyebrow">{{ suggestion.optional ? 'SUGESTÃO OPCIONAL' : suggestion.nextGroup ? 'PRÓXIMO GRUPO' : 'PRÓXIMO EXERCÍCIO' }}</span>
-        @if (suggestion.exercise; as exercise) {
-          <strong>{{ exercise.name }}</strong>
-          @if (exercise.imageDataUrl) {
-            <img class="exercise-illustration" [src]="exercise.imageDataUrl" alt="" loading="lazy" />
-          }
-          @if (catalog()?.optionalExerciseIds?.includes(exercise.id)) { <small>Opcional</small> }
-          <p>{{ suggestion.group.name }} · {{ exercise.targetRegions?.join(' · ') }}</p>
-          <div class="equipment-chips">
-            @if (exercise.equipmentCategory) {
-              <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
-            }
-            @if (exercise.equipment && exercise.equipment !== equipmentLabel(exercise.equipmentCategory)) {
-              <span class="equipment-chip">{{ exercise.equipment }}</span>
-            }
-          </div>
-          <button class="secondary compact" (click)="addSuggestedExercise()">+ Adicionar sugestão</button>
-        } @else {
-          <strong>Ainda falta trabalhar {{ suggestion.group.name }}.</strong>
-          <p>{{ suggestion.regions.join(' · ') }}. Escolha {{ followedCatalog() ? 'um exercício disponível' : 'ou crie um exercício' }} para essas regiões.</p>
-        }
-      </section>
-    }
-
-    @if (showExercisePicker()) {
-      <section class="exercise-picker panel">
+    <button class="add-exercise secondary" (click)="openExercisePicker(pickerDialog)">+ Adicionar exercício</button>
+    <dialog #pickerDialog class="exercise-picker-dialog" aria-labelledby="exercise-picker-title" (cancel)="closeExercisePicker()">
+      @if (showExercisePicker()) {
+      <div class="exercise-picker">
         <div class="picker-title">
           <div>
-            <h2>Escolha um exercício</h2>
+            <h2 id="exercise-picker-title">Escolha um exercício</h2>
             <p>Qual vai ser a próxima missão, franguinho?</p>
           </div>
-          <button class="icon-button" (click)="showExercisePicker.set(false)">×</button>
+          <button type="button" class="icon-button" aria-label="Fechar" (click)="closeExercisePicker()">×</button>
         </div>
+        @if (!creatingExercise()) {
         <input
           type="search"
+          aria-label="Buscar exercício"
           placeholder="Buscar exercício"
           [ngModel]="exerciseQuery()"
           (ngModelChange)="exerciseQuery.set($event)"
         />
+        @if (pickerGroups().length > 1) {
+          <label>Grupo
+            <select [ngModel]="exerciseGroupFilter()" (ngModelChange)="exerciseGroupFilter.set($event)">
+              <option value="">Todos os grupos</option>
+              @for (group of pickerGroups(); track group.id) {
+                <option [value]="group.id">{{ group.name }}{{ completedGroupIds().has(group.id) ? ' · concluído' : '' }}</option>
+              }
+            </select>
+          </label>
+        }
         @if (missingRegions().length) {
           <p class="focus-tip">
             <strong>Priorize agora:</strong> {{ missingRegions().join(' · ') }}
           </p>
+        }
         }
         @if (creatingExercise()) {
           <div class="quick-exercise-form">
@@ -407,6 +396,7 @@
             + Criar novo exercício
           </button>
         }
+        @if (!creatingExercise()) {
         <div class="exercise-options">
           @for (group of exerciseOptionsByGroup(); track group.id) {
             <section class="exercise-option-group">
@@ -440,12 +430,38 @@
               }
             </section>
           } @empty {
-            <p>Nenhum exercício encontrado. Adicione-o primeiro na biblioteca.</p>
+            <p>Nenhum exercício encontrado para esses filtros.</p>
           }
         </div>
+        }
+      </div>
+      }
+    </dialog>
+
+    @if (nextExercise(); as suggestion) {
+      <section class="next-exercise panel" aria-label="Sugestão de próximo exercício">
+        <span class="eyebrow">{{ suggestion.optional ? 'SUGESTÃO OPCIONAL' : suggestion.nextGroup ? 'PRÓXIMO GRUPO' : 'PRÓXIMO EXERCÍCIO' }}</span>
+        @if (suggestion.exercise; as exercise) {
+          <strong>{{ exercise.name }}</strong>
+          @if (exercise.imageDataUrl) {
+            <img class="exercise-illustration" [src]="exercise.imageDataUrl" alt="" loading="lazy" />
+          }
+          @if (catalog()?.optionalExerciseIds?.includes(exercise.id)) { <small>Opcional</small> }
+          <p>{{ suggestion.group.name }} · {{ exercise.targetRegions?.join(' · ') }}</p>
+          <div class="equipment-chips">
+            @if (exercise.equipmentCategory) {
+              <span class="equipment-chip">{{ equipmentLabel(exercise.equipmentCategory) }}</span>
+            }
+            @if (exercise.equipment && exercise.equipment !== equipmentLabel(exercise.equipmentCategory)) {
+              <span class="equipment-chip">{{ exercise.equipment }}</span>
+            }
+          </div>
+          <button class="secondary compact" (click)="addSuggestedExercise()">+ Adicionar sugestão</button>
+        } @else {
+          <strong>Ainda falta trabalhar {{ suggestion.group.name }}.</strong>
+          <p>{{ suggestion.regions.join(' · ') }}. Escolha {{ followedCatalog() ? 'um exercício disponível' : 'ou crie um exercício' }} para essas regiões.</p>
+        }
       </section>
-    } @else {
-      <button class="add-exercise secondary" (click)="openExercisePicker()">+ Adicionar exercício</button>
     }
     }
 

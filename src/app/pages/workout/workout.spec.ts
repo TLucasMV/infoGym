@@ -261,20 +261,54 @@ describe('WorkoutPage exercise entry', () => {
     component.showExercisePicker.set(true);
     fixture.detectChanges();
     const groups = component.exerciseOptionsByGroup();
-    expect(groups.map(group => group.name)).toEqual(['Costas', 'Peito']);
-    expect(groups[0].regions.map(region => [region.name, region.exercises.map(item => item.id)]))
-      .toEqual([['Dorsal', ['upper-a']], ['', ['none']]]);
+    expect(groups.map(group => group.name)).toEqual(['Peito', 'Costas']);
     expect(groups[1].regions.map(region => [region.name, region.exercises.map(item => item.id)]))
+      .toEqual([['Dorsal', ['upper-a']], ['', ['none']]]);
+    expect(groups[0].regions.map(region => [region.name, region.exercises.map(item => item.id)]))
       .toEqual([['Superior', ['upper-a', 'upper-z']], ['Inferior', ['lower']]]);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector<HTMLImageElement>('img.exercise-option-image')?.alt).toBe('');
     expect(root.querySelector('img.exercise-option-image')?.getAttribute('src')).toContain('data:image/png');
     expect(root.textContent).not.toContain('Fora do catálogo');
+    component.exerciseGroupFilter.set('back');
+    expect(component.exerciseOptionsByGroup().map(group => group.name)).toEqual(['Costas']);
+    component.exerciseGroupFilter.set('');
     component.exerciseQuery.set('reto');
     fixture.detectChanges();
     expect(component.exerciseOptionsByGroup().map(group => group.name)).toEqual(['Peito']);
     expect(root.querySelectorAll('.exercise-option').length).toBe(1);
     expect(root.querySelector('.exercise-option-placeholder')).not.toBeNull();
+  });
+
+  it('prioritizes unfinished groups and filters exercises in a modal picker', () => {
+    store.trainingGroups.set([
+      { id: 'group', name: 'Peito', regions: ['Superior'], createdAt: '' },
+      { id: 'back', name: 'Costas', regions: ['Dorsal'], createdAt: '' }
+    ]);
+    store.exercises.update(items => [...items, {
+      id: 'row', name: 'Remada', trainingGroupIds: ['back'], targetRegions: ['Dorsal'],
+      muscleGroups: ['upper-back'], movement: 'pull'
+    }]);
+    workout.exercises[0].maxWeight = 20;
+    workout.trainingGroupIds = ['group', 'back'];
+    const fixture = TestBed.createComponent(WorkoutPage);
+    const component = fixture.componentInstance;
+    component.localWorkout.set({ ...workout });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(component.exerciseSections().map(section => section.id)).toEqual(['back', 'group']);
+    (root.querySelector('.add-exercise') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const dialog = root.querySelector<HTMLDialogElement>('.exercise-picker-dialog')!;
+    expect(dialog.open).toBeTrue();
+    expect(component.exerciseOptionsByGroup().map(group => group.id)).toEqual(['back', 'group']);
+    component.exerciseGroupFilter.set('group');
+    fixture.detectChanges();
+    expect(component.exerciseOptionsByGroup().map(group => group.id)).toEqual(['group']);
+    (dialog.querySelector('[aria-label="Fechar"]') as HTMLButtonElement).click();
+    expect(dialog.open).toBeFalse();
+    expect(component.exerciseGroupFilter()).toBe('');
+    fixture.destroy();
   });
 
   it('shows the finish warning when a valid exercise leaves regions unworked', async () => {
@@ -301,6 +335,8 @@ describe('WorkoutPage exercise entry', () => {
     fixture.componentInstance.localWorkout.set({ ...workout });
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.add-exercise')!.compareDocumentPosition(root.querySelector('.next-exercise')!) &
+      Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(root.querySelector('.next-exercise img')?.getAttribute('src')).toBe(suggestion.exercise.imageDataUrl);
     suggestion.exercise.imageDataUrl = undefined;
     fixture.componentInstance.localWorkout.set({ ...workout });

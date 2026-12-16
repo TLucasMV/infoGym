@@ -21,7 +21,7 @@ when the phone reconnects.
 - Newly added workout exercises retain a snapshot of their details for history and recommendations
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise
 - In an exercise's editor, mark it optional for the catalog; it remains a suggestion without causing missing-region penalties
-- Search free exercise animations or ExerciseDB GIFs when creating or importing exercises
+- Search free exercise animations and ExerciseDB GIFs when creating exercises
 - Use the Frango Essencial starter catalog with ten training groups and exercise variants
 - Editing Frango Essencial requires sign-in and creates or reuses a personal copy at priority one; the original stays unchanged
 - Owned catalogs, including existing catalogs, are published automatically after account synchronization;
@@ -116,10 +116,10 @@ mode.
   Unrecognized names are left unchanged and the search can always be edited. The default
   free source, [Open Exercise Figures](https://github.com/AbanoubAmir/open-exercise-figures),
   provides simplified CC0 animations. Its search index is bundled; previews are downloaded
-  from GitHub by exercise ID. ExerciseDB is an optional alternative and receives the search
-  term. Results are filtered and ranked locally using known equipment and movement details.
-  If no relevant results are found, one broader search may be made; review the up to four
-  results carefully before choosing one. A selected animation (up to 1 MB) is saved with the exercise for offline use,
+  from GitHub by exercise ID. Local matches appear automatically; submitting a search also sends
+  the term to ExerciseDB and adds its matches. Results are filtered and ranked locally using known
+  equipment and movement details. If no relevant online results are found, one broader search may
+  be made; review the results carefully before choosing one. A selected animation (up to 1 MB) is saved with the exercise for offline use,
   synchronization, and catalog sharing. Catalog publications are limited to 8 MB total.
   The server limits searches to 30 and GIF requests to 120 per minute per instance and
   respects upstream `Retry-After` (or waits one minute if absent) without automatic retries. These limits do not guarantee

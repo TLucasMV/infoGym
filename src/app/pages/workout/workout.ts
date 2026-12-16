@@ -40,7 +40,9 @@ export class WorkoutPage implements OnDestroy {
   });
   readonly selectedTrainingGroups = signal<Set<string>>(new Set());
   readonly exerciseQuery = signal('');
+  readonly exerciseGroupFilter = signal('');
   readonly showExercisePicker = signal(false);
+  private exercisePickerDialog?: HTMLDialogElement;
   readonly showMoreGroups = signal(false);
   readonly busy = signal(false);
   readonly imageUrls = signal<string[]>([]);
@@ -87,21 +89,40 @@ export class WorkoutPage implements OnDestroy {
   readonly filteredExercises = computed(() => {
     const query = this.exerciseQuery().trim().toLowerCase();
     const groupIds = this.localWorkout()?.trainingGroupIds ?? [];
+    const filter = this.exerciseGroupFilter();
     const workout = this.localWorkout();
     return (workout ? this.store.exercisesForWorkout(workout) : []).filter((exercise) => {
       const queryMatches = !query || exercise.name.toLowerCase().includes(query);
       const groupMatches =
         !groupIds.length ||
         exercise.trainingGroupIds?.some((groupId) => groupIds.includes(groupId));
-      return queryMatches && groupMatches;
+      return queryMatches && groupMatches && (!filter || exercise.trainingGroupIds?.includes(filter));
     });
+  });
+
+  readonly completedGroupIds = computed(() => {
+    const workout = this.localWorkout();
+    if (!workout) return new Set<string>();
+    const missing = new Set(this.store.missingWorkoutRegions(workout).map(item => item.group.id));
+    return new Set((workout.trainingGroupIds ?? []).filter(id => {
+      const entries = workout.exercises.filter(entry => this.store.workoutExercise(entry)?.trainingGroupIds?.includes(id));
+      return entries.length > 0 && entries.every(isExerciseRecorded) && !missing.has(id);
+    }));
+  });
+
+  readonly pickerGroups = computed(() => {
+    const ids = this.localWorkout()?.trainingGroupIds ?? [];
+    const completed = this.completedGroupIds();
+    return ids.map(id => this.store.trainingGroup(id)).filter((group): group is TrainingGroup => !!group)
+      .sort((a, b) => Number(completed.has(a.id)) - Number(completed.has(b.id)));
   });
 
   readonly exerciseOptionsByGroup = computed(() => {
     const selected = this.localWorkout()?.trainingGroupIds ?? [];
     const groups = new Map<string, { group?: TrainingGroup; regions: Map<string, Exercise[]> }>();
     for (const exercise of this.filteredExercises()) {
-      const ids = (exercise.trainingGroupIds ?? []).filter(id => !selected.length || selected.includes(id));
+      const ids = (exercise.trainingGroupIds ?? []).filter(id =>
+        (!selected.length || selected.includes(id)) && (!this.exerciseGroupFilter() || id === this.exerciseGroupFilter()));
       const matches = ids.map(id => this.store.trainingGroup(id)).filter((group): group is TrainingGroup => !!group);
       for (const group of matches.length ? matches : [undefined]) {
         const key = group?.id ?? '';
@@ -121,7 +142,11 @@ export class WorkoutPage implements OnDestroy {
       }).map(([name, exercises]) => ({
         name, exercises: exercises.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
       }))
-    })).sort((a, b) => a.id === '' ? 1 : b.id === '' ? -1 : a.name.localeCompare(b.name, 'pt-BR'));
+    })).sort((a, b) => {
+      const order = this.pickerGroups().map(group => group.id);
+      return (order.indexOf(a.id) < 0 ? order.length : order.indexOf(a.id)) -
+        (order.indexOf(b.id) < 0 ? order.length : order.indexOf(b.id));
+    });
   });
 
   readonly recordedExercises = computed(() =>
@@ -140,7 +165,8 @@ export class WorkoutPage implements OnDestroy {
       if (!sections.has(id)) sections.set(id, { id, name: this.store.trainingGroup(id)?.name ?? 'Sem grupo', entries: [] });
       sections.get(id)!.entries.push({ entry, index });
     }
-    return [...sections.values()];
+    const completed = this.completedGroupIds();
+    return [...sections.values()].sort((a, b) => Number(completed.has(a.id)) - Number(completed.has(b.id)));
   });
   readonly missing = computed(() => {
     const workout = this.localWorkout();
@@ -191,6 +217,7 @@ export class WorkoutPage implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.exercisePickerDialog?.close();
     this.imageLoadVersion++;
     this.clearImageUrls();
   }
@@ -370,8 +397,7 @@ export class WorkoutPage implements OnDestroy {
     const added = updated.exercises.at(-1);
     this.expandedEntryId.set(added?.id ?? null);
     if (added) this.expandedGroupIds.update(groups => new Set([...groups, this.entryGroupId(added, updated)]));
-    this.showExercisePicker.set(false);
-    this.exerciseQuery.set('');
+    this.closeExercisePicker();
     await this.commit();
   }
 
@@ -398,10 +424,21 @@ export class WorkoutPage implements OnDestroy {
     this.queueSave();
   }
 
-  openExercisePicker(): void {
+  openExercisePicker(dialog?: HTMLDialogElement): void {
     if (this.entriesComplete()) {
       this.showExercisePicker.set(true);
+      this.exercisePickerDialog = dialog;
+      dialog?.showModal();
     }
+  }
+
+  closeExercisePicker(): void {
+    this.exercisePickerDialog?.close();
+    this.exercisePickerDialog = undefined;
+    this.showExercisePicker.set(false);
+    this.creatingExercise.set(false);
+    this.exerciseQuery.set('');
+    this.exerciseGroupFilter.set('');
   }
 
   async addSuggestedExercise(): Promise<void> {

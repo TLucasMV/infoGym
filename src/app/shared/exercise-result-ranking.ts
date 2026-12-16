@@ -24,7 +24,7 @@ export function broaderExerciseSearch(query: string): string | undefined {
   return last && last.length >= 3 && last !== query.trim().toLowerCase() ? last : undefined;
 }
 
-export function rankExerciseResults(query: string, results: GifResult[]): GifResult[] {
+export function rankExerciseResults<T extends GifResult>(query: string, results: T[]): T[] {
   const wanted = [...new Set(words(query))];
   const essential = wanted.filter(word => !modifiers.has(word));
   const wantedEquipment = wanted.filter(word => equipment.has(word));

@@ -338,6 +338,20 @@
   font-size: 0.75rem;
 }
 
+.exercise-picker-dialog {
+  width: min(94vw, 560px);
+  max-height: min(85vh, 760px);
+  margin: auto;
+  padding: 1rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  color: var(--text);
+
+  &::backdrop { background: rgba(0, 0, 0, 0.7); }
+}
+
 .exercise-picker {
   display: grid;
   gap: 0.8rem;
@@ -385,9 +399,7 @@
 
 .exercise-options {
   display: grid;
-  max-height: 460px;
   gap: 0.9rem;
-  overflow: auto;
 }
 
 .exercise-option-group,
