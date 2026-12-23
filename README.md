@@ -16,7 +16,7 @@ when the phone reconnects.
 - Prioritize untrained required groups, then uncovered required regions, then optional exercises
 - Record the number of sets and maximum weight for each exercise, with optional notes
 - Get a suggested exercise for uncovered regions and a warning before finishing early
-- Group active-workout exercises in collapsible sections and show previous load and personal record
+- Group active-workout exercises in collapsible sections; add or create exercises for a specific group and see previous load and personal record
 - Review detailed set data from older workouts
 - Newly added workout exercises retain a snapshot of their details for history and recommendations
 - Create and edit local catalogs, import exercises from the Excel template, and add an image to an exercise

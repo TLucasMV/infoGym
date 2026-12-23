@@ -288,6 +288,11 @@
     } @empty {
       <p class="empty-group">Nenhum exercício adicionado neste grupo.</p>
     }
+    @if (localWorkout()!.trainingGroupIds?.includes(section.id)) {
+      <button type="button" class="secondary compact group-add-exercise"
+        [attr.aria-label]="'Adicionar exercício para ' + section.name"
+        (click)="openExercisePicker(pickerDialog, section.id)">+ Adicionar exercício</button>
+    }
     }
     </section>
     }
@@ -315,7 +320,9 @@
           [ngModel]="exerciseQuery()"
           (ngModelChange)="exerciseQuery.set($event)"
         />
-        @if (pickerGroups().length > 1) {
+        @if (exercisePickerGroup()) {
+          <p>Grupo: <strong>{{ store.trainingGroup(exercisePickerGroup())?.name }}</strong></p>
+        } @else if (pickerGroups().length > 1) {
           <label>Grupo
             <select [ngModel]="exerciseGroupFilter()" (ngModelChange)="exerciseGroupFilter.set($event)">
               <option value="">Todos os grupos</option>
@@ -347,6 +354,9 @@
               <img class="exercise-illustration" [src]="newExerciseImage()" alt="GIF selecionado para o exercício" />
               <button type="button" class="secondary" [disabled]="gifWorking()" (click)="newExerciseImage.set(undefined)">Remover GIF</button>
             }
+            @if (exercisePickerGroup()) {
+              <p>Grupo: <strong>{{ store.trainingGroup(exercisePickerGroup())?.name }}</strong></p>
+            } @else {
             <label>
               Grupo
               <select
@@ -358,6 +368,7 @@
                 }
               </select>
             </label>
+            }
             <label>
               Região principal
               <select

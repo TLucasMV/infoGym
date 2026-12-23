@@ -41,6 +41,7 @@ export class WorkoutPage implements OnDestroy {
   readonly selectedTrainingGroups = signal<Set<string>>(new Set());
   readonly exerciseQuery = signal('');
   readonly exerciseGroupFilter = signal('');
+  readonly exercisePickerGroup = signal('');
   readonly showExercisePicker = signal(false);
   private exercisePickerDialog?: HTMLDialogElement;
   readonly showMoreGroups = signal(false);
@@ -317,7 +318,7 @@ export class WorkoutPage implements OnDestroy {
     this.creatingExercise.set(true);
     this.newExerciseImage.set(undefined);
     this.quickError.set('');
-    this.newExerciseGroup.set(this.localWorkout()?.trainingGroupIds?.[0] ?? '');
+    this.newExerciseGroup.set(this.exerciseGroupFilter() || this.localWorkout()?.trainingGroupIds?.[0] || '');
     this.newExerciseRegion.set('');
   }
 
@@ -424,8 +425,10 @@ export class WorkoutPage implements OnDestroy {
     this.queueSave();
   }
 
-  openExercisePicker(dialog?: HTMLDialogElement): void {
+  openExercisePicker(dialog?: HTMLDialogElement, groupId = ''): void {
     if (this.entriesComplete()) {
+      this.exercisePickerGroup.set(groupId);
+      this.exerciseGroupFilter.set(groupId);
       this.showExercisePicker.set(true);
       this.exercisePickerDialog = dialog;
       dialog?.showModal();
@@ -439,6 +442,7 @@ export class WorkoutPage implements OnDestroy {
     this.creatingExercise.set(false);
     this.exerciseQuery.set('');
     this.exerciseGroupFilter.set('');
+    this.exercisePickerGroup.set('');
   }
 
   async addSuggestedExercise(): Promise<void> {
@@ -595,7 +599,8 @@ export class WorkoutPage implements OnDestroy {
   }
 
   missingRegions(): string[] {
-    return this.missing().flatMap((item) => item.regions);
+    const filter = this.exerciseGroupFilter();
+    return this.missing().filter(item => !filter || item.group.id === filter).flatMap(item => item.regions);
   }
 
   private entriesComplete(): boolean {

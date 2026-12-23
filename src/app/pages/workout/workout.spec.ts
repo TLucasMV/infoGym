@@ -311,6 +311,59 @@ describe('WorkoutPage exercise entry', () => {
     fixture.destroy();
   });
 
+  it('opens a group-scoped picker with matching priorities and defaults new exercises to that group', () => {
+    store.trainingGroups.update(groups => [...groups,
+      { id: 'back', name: 'Costas', regions: ['Dorsal'], createdAt: '' }]);
+    store.exercises.update(items => [...items, {
+      id: 'row', name: 'Remada', trainingGroupIds: ['back'], targetRegions: ['Dorsal'],
+      muscleGroups: ['upper-back'], movement: 'pull'
+    }]);
+    workout.trainingGroupIds = ['group', 'back'];
+    workout.exercises = [];
+    const fixture = TestBed.createComponent(WorkoutPage);
+    const component = fixture.componentInstance;
+    component.localWorkout.set({ ...workout });
+    component.expandedGroupIds.set(new Set(['back']));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    (root.querySelector('[aria-label="Adicionar exercício para Costas"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const dialog = root.querySelector<HTMLDialogElement>('.exercise-picker-dialog')!;
+    expect(dialog.open).toBeTrue();
+    expect(dialog.textContent).toContain('Costas');
+    expect(dialog.querySelector('.focus-tip')?.textContent).toContain('Dorsal');
+    expect(dialog.querySelector('.focus-tip')?.textContent).not.toContain('Superior');
+    expect(component.exerciseOptionsByGroup().map(group => group.id)).toEqual(['back']);
+    expect(dialog.querySelector('select')).toBeNull();
+    (dialog.querySelector('.quick-create') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(component.newExerciseGroup()).toBe('back');
+    expect(dialog.querySelector('.quick-exercise-form')?.textContent).toContain('Costas');
+    expect(dialog.querySelector('.quick-exercise-form')?.textContent).not.toContain('Peito');
+    (dialog.querySelector('[aria-label="Fechar"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (root.querySelector('.add-exercise') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(component.exerciseGroupFilter()).toBe('');
+    expect(component.exerciseOptionsByGroup().map(group => group.id)).toEqual(['group', 'back']);
+    expect(dialog.querySelector('select')).not.toBeNull();
+    fixture.destroy();
+  });
+
+  it('blocks opening a group picker while an exercise is incomplete', () => {
+    const fixture = TestBed.createComponent(WorkoutPage);
+    const component = fixture.componentInstance;
+    component.localWorkout.set({ ...workout });
+    component.expandedGroupIds.set(new Set(['group']));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    (root.querySelector('[aria-label="Adicionar exercício para Peito"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLDialogElement>('.exercise-picker-dialog')?.open).toBeFalse();
+    expect(component.entryError()).toContain('Supino');
+    fixture.destroy();
+  });
+
   it('shows the finish warning when a valid exercise leaves regions unworked', async () => {
     workout.exercises[0].maxWeight = 0;
     page.localWorkout.set({ ...workout });
