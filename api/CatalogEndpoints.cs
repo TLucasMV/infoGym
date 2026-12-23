@@ -1,10 +1,10 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using InfoGym.Api.Data;
+using BoraFrango.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace InfoGym.Api;
+namespace BoraFrango.Api;
 
 public static class CatalogEndpoints
 {
@@ -25,7 +25,7 @@ public static class CatalogEndpoints
     public static void MapCatalogShares(this WebApplication app)
     {
         var shares = app.MapGroup("/api/catalog-shares").WithTags("Catalog shares");
-        shares.MapGet("/", async (InfoGymDbContext db, CancellationToken ct) =>
+        shares.MapGet("/", async (BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var records = await (from share in db.CatalogShares.AsNoTracking()
                                  join user in db.Users.AsNoTracking() on share.OwnerId equals user.Id
@@ -44,7 +44,7 @@ public static class CatalogEndpoints
             }));
         });
 
-        shares.MapGet("/subscriptions", async (ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+        shares.MapGet("/subscriptions", async (ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var userId = Auth.UserId(principal);
             var records = await (from subscription in db.CatalogSubscriptions.AsNoTracking()
@@ -60,7 +60,7 @@ public static class CatalogEndpoints
         });
 
         shares.MapGet("/{id:guid}", async (
-            Guid id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            Guid id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var key = id.ToString();
             var userId = Auth.UserId(principal);
@@ -77,7 +77,7 @@ public static class CatalogEndpoints
         });
 
         shares.MapPost("/", async (
-            CatalogContent content, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            CatalogContent content, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var validation = Validate(content);
             if (validation is not null) return Results.BadRequest(new { error = validation });
@@ -100,7 +100,7 @@ public static class CatalogEndpoints
         });
 
         shares.MapPut("/{id:guid}", async (
-            Guid id, CatalogContent content, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            Guid id, CatalogContent content, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var validation = Validate(content);
             if (validation is not null) return Results.BadRequest(new { error = validation });
@@ -123,7 +123,7 @@ public static class CatalogEndpoints
         });
 
         shares.MapDelete("/{id:guid}", async (
-            Guid id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            Guid id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var share = await db.CatalogShares.FindAsync([id.ToString()], ct);
@@ -149,7 +149,7 @@ public static class CatalogEndpoints
         });
 
         shares.MapPost("/{id:guid}/follow", async (
-            Guid id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            Guid id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var key = id.ToString();
             var userId = Auth.UserId(principal);
@@ -165,7 +165,7 @@ public static class CatalogEndpoints
         });
 
         shares.MapDelete("/{id:guid}/follow", async (
-            Guid id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            Guid id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var subscription = await db.CatalogSubscriptions.FindAsync([Auth.UserId(principal), id.ToString()], ct);
             if (subscription is not null)
@@ -187,7 +187,7 @@ public static class CatalogEndpoints
             JsonSerializer.SerializeToNode(left, JsonOptions), JsonSerializer.SerializeToNode(right, JsonOptions));
 
     private static async Task<bool> MatchesSynchronizedContent(
-        InfoGymDbContext db, long ownerId, CatalogContent content, bool requireCatalog, CancellationToken ct)
+        BoraFrangoDbContext db, long ownerId, CatalogContent content, bool requireCatalog, CancellationToken ct)
     {
         var exerciseIds = content.Exercises.Select(item => item.Id).ToArray();
         var groupIds = content.Groups.Select(item => item.Id).ToArray();

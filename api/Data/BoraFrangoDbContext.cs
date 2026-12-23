@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 
-namespace InfoGym.Api.Data;
+namespace BoraFrango.Api.Data;
 
-public sealed class InfoGymDbContext(DbContextOptions<InfoGymDbContext> options) : DbContext(options)
+public sealed class BoraFrangoDbContext(DbContextOptions<BoraFrangoDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<SyncRecord> SyncRecords => Set<SyncRecord>();

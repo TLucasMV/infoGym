@@ -1,9 +1,9 @@
 using System.Security.Claims;
 using System.Text.Json;
-using InfoGym.Api.Data;
+using BoraFrango.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace InfoGym.Api;
+namespace BoraFrango.Api;
 
 public static class WorkoutShareEndpoints
 {
@@ -24,7 +24,7 @@ public static class WorkoutShareEndpoints
     public static void MapWorkoutShares(this WebApplication app)
     {
         var shares = app.MapGroup("/api/workout-shares").WithTags("Workout shares");
-        shares.MapPost("/", async (Content content, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+        shares.MapPost("/", async (Content content, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             if (!Valid(content)) return Results.BadRequest(new { error = "Treino inválido para compartilhamento." });
             var share = new WorkoutShare
@@ -38,7 +38,7 @@ public static class WorkoutShareEndpoints
             return Results.Ok(new { share.Id });
         });
 
-        shares.MapGet("/{id:guid}", async (Guid id, InfoGymDbContext db, CancellationToken ct) =>
+        shares.MapGet("/{id:guid}", async (Guid id, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var record = await (from share in db.WorkoutShares.AsNoTracking()
                                 join user in db.Users.AsNoTracking() on share.OwnerId equals user.Id
@@ -52,7 +52,7 @@ public static class WorkoutShareEndpoints
             });
         });
 
-        shares.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+        shares.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var share = await db.WorkoutShares.FindAsync([id.ToString()], ct);
             if (share is null || share.OwnerId != Auth.UserId(principal)) return Results.NotFound();

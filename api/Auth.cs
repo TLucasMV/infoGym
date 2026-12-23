@@ -1,12 +1,12 @@
 using System.Security.Claims;
-using InfoGym.Api.Data;
-using InfoGym.Api.Services;
+using BoraFrango.Api.Data;
+using BoraFrango.Api.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.EntityFrameworkCore;
 
-namespace InfoGym.Api;
+namespace BoraFrango.Api;
 
 public sealed record AuthOptions(bool GoogleEnabled, bool DevLoginEnabled);
 
@@ -60,7 +60,7 @@ public static class Auth
             return Results.NoContent();
         });
 
-        app.MapGet("/api/me", async (InfoGymDbContext db, ClaimsPrincipal principal, CancellationToken ct) =>
+        app.MapGet("/api/me", async (BoraFrangoDbContext db, ClaimsPrincipal principal, CancellationToken ct) =>
         {
             if (!long.TryParse(principal.FindFirstValue(UserIdClaim), out var userId))
             {

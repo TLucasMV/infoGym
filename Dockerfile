@@ -8,11 +8,11 @@ RUN npm run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
 WORKDIR /src
 COPY global.json ./
-COPY api/InfoGym.Api.csproj api/
-RUN dotnet restore api/InfoGym.Api.csproj
+COPY api/BoraFrango.Api.csproj api/
+RUN dotnet restore api/BoraFrango.Api.csproj
 COPY api/ api/
-COPY --from=web /src/dist/InfoGym/browser api/wwwroot
-RUN dotnet publish api/InfoGym.Api.csproj -c Release -o /app --no-restore
+COPY --from=web /src/dist/bora-frango/browser api/wwwroot
+RUN dotnet publish api/BoraFrango.Api.csproj -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
@@ -24,4 +24,4 @@ ENV ASPNETCORE_URLS=http://+:80 \
 VOLUME /data
 EXPOSE 80
 USER root
-ENTRYPOINT ["dotnet", "InfoGym.Api.dll"]
+ENTRYPOINT ["dotnet", "BoraFrango.Api.dll"]

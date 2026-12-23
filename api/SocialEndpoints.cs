@@ -1,9 +1,9 @@
 using System.Security.Claims;
 using System.Text.Json;
-using InfoGym.Api.Data;
+using BoraFrango.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace InfoGym.Api;
+namespace BoraFrango.Api;
 
 public static class SocialEndpoints
 {
@@ -14,7 +14,7 @@ public static class SocialEndpoints
         var social = app.MapGroup("/api/social").WithTags("Social");
 
         social.MapGet("/profiles/{id:long}", async (
-            long id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            long id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var user = await db.Users.AsNoTracking()
                 .Where(item => item.Id == id)
@@ -41,7 +41,7 @@ public static class SocialEndpoints
         }).AllowAnonymous();
 
         social.MapGet("/people", async (
-            string? q, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            string? q, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var userId = Auth.UserId(principal);
             var search = (q ?? "").Trim();
@@ -68,7 +68,7 @@ public static class SocialEndpoints
         });
 
         social.MapPut("/privacy", async (
-            PrivacyRequest request, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            PrivacyRequest request, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var userId = Auth.UserId(principal);
             await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -87,7 +87,7 @@ public static class SocialEndpoints
         });
 
         social.MapPost("/follows/{id:long}", async (
-            long id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            long id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var userId = Auth.UserId(principal);
             if (userId == id) return Results.BadRequest(new { error = "Você não pode seguir a si mesmo." });
@@ -110,7 +110,7 @@ public static class SocialEndpoints
         });
 
         social.MapDelete("/follows/{id:long}", async (
-            long id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            long id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var follow = await db.SocialFollows.FindAsync([Auth.UserId(principal), id], ct);
             if (follow is not null)
@@ -121,7 +121,7 @@ public static class SocialEndpoints
             return Results.NoContent();
         });
 
-        social.MapGet("/requests", async (ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+        social.MapGet("/requests", async (ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var userId = Auth.UserId(principal);
             var requests = await (from follow in db.SocialFollows.AsNoTracking()
@@ -132,7 +132,7 @@ public static class SocialEndpoints
         });
 
         social.MapGet("/feed", async (
-            ClaimsPrincipal principal, InfoGymDbContext db, ILoggerFactory loggerFactory, CancellationToken ct) =>
+            ClaimsPrincipal principal, BoraFrangoDbContext db, ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
             var userId = Auth.UserId(principal);
             var authorIds = await db.SocialFollows.AsNoTracking()
@@ -247,7 +247,7 @@ public static class SocialEndpoints
         });
 
         social.MapPost("/requests/{id:long}/approve", async (
-            long id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            long id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var follow = await db.SocialFollows.FindAsync([id, Auth.UserId(principal)], ct);
             if (follow is null || follow.Accepted) return Results.NotFound();
@@ -257,7 +257,7 @@ public static class SocialEndpoints
         });
 
         social.MapDelete("/requests/{id:long}", async (
-            long id, ClaimsPrincipal principal, InfoGymDbContext db, CancellationToken ct) =>
+            long id, ClaimsPrincipal principal, BoraFrangoDbContext db, CancellationToken ct) =>
         {
             var follow = await db.SocialFollows.FindAsync([id, Auth.UserId(principal)], ct);
             if (follow is null || follow.Accepted) return Results.NotFound();

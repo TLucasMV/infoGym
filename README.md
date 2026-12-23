@@ -1,4 +1,4 @@
-# Bora Frango! (InfoGym)
+# Bora Frango!
 
 Bora Frango! is a mobile-first, offline-first workout logger built with Angular 20 and
 ASP.NET Core. Workouts, exercise summaries, gyms, notes, and photos are saved to IndexedDB
@@ -61,7 +61,7 @@ to test the installed/offline shell use:
 
 ```powershell
 npm run build
-npx http-server .\dist\InfoGym\browser -p 4200
+npx http-server .\dist\bora-frango\browser -p 4200
 ```
 
 Serve it through HTTPS before installing it on an actual phone.
@@ -87,6 +87,8 @@ mode.
 ## Data behavior
 
 - The device database is created as `infogym-offline`.
+- Existing database names, authentication identifiers, and sync headers retain their legacy names
+  for compatibility with installed clients and deployed data.
 - Frango Essencial is added once per device alongside existing catalogs; later edits are
   not replaced when the app restarts.
 - Every local change is recorded in a persistent sync queue.
@@ -159,7 +161,7 @@ mode.
 npm start
 npm run build
 npm test
-dotnet build .\api\InfoGym.Api.csproj
+dotnet build .\api\BoraFrango.Api.csproj
 node --test .\api\tests\social.test.mjs
 ```
 
@@ -180,18 +182,18 @@ Create and publish the production build:
 npm run build
 ```
 
-Deploy the contents of `dist\InfoGym\browser` to the IIS physical path. The repository
+Deploy the contents of `dist\bora-frango\browser` to the IIS physical path. The repository
 already includes `public\web.config`; Angular copies it into that folder during the build.
 It rewrites direct SPA routes such as `/workout` and `/library` back to `index.html`.
 
 For an IIS root site, leave the Angular base as `/`. For deployment under a virtual
-application such as `https://server/infogym`, build with:
+application such as `https://server/bora-frango`, build with:
 
 ```powershell
-npx ng build --base-href /infogym/
+npx ng build --base-href /bora-frango/
 ```
 
-Then adjust the rewrite destination in `web.config` to `/infogym/index.html`.
+Then adjust the rewrite destination in `web.config` to `/bora-frango/index.html`.
 
 After publishing, open the site once while online so the service worker caches the app.
 Offline data and photos remain in each phone browser's IndexedDB; they are not stored in

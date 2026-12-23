@@ -1,4 +1,4 @@
-namespace InfoGym.Api.Services;
+namespace BoraFrango.Api.Services;
 
 public sealed record SavedPhoto(string? FileName, string? MimeType, bool TooLarge);
 

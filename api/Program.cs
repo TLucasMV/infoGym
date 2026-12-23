@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
-using InfoGym.Api;
-using InfoGym.Api.Data;
-using InfoGym.Api.Services;
+using BoraFrango.Api;
+using BoraFrango.Api.Data;
+using BoraFrango.Api.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.DataProtection;
@@ -21,7 +21,7 @@ connection.DataSource = Path.GetFullPath(Path.Combine(builder.Environment.Conten
 var dataDirectory = Path.GetDirectoryName(connection.DataSource)!;
 Directory.CreateDirectory(dataDirectory);
 
-builder.Services.AddDbContext<InfoGymDbContext>(options => options.UseSqlite(connection.ToString()));
+builder.Services.AddDbContext<BoraFrangoDbContext>(options => options.UseSqlite(connection.ToString()));
 builder.Services.AddSingleton(new PhotoStore(Path.Combine(dataDirectory, "photos")));
 builder.Services.AddScoped<UserProvisioner>();
 builder.Services.AddSingleton<ExerciseDbCooldown>();
@@ -130,7 +130,7 @@ if (!authOptions.GoogleEnabled)
 
 using (var scope = app.Services.CreateScope())
 {
-    var db = scope.ServiceProvider.GetRequiredService<InfoGymDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<BoraFrangoDbContext>();
     await db.Database.EnsureCreatedAsync();
     await db.Database.ExecuteSqlRawAsync("""
         CREATE TABLE IF NOT EXISTS "SocialProfiles" (

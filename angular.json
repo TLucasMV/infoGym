@@ -6,7 +6,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "InfoGym": {
+    "bora-frango": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -65,10 +65,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "InfoGym:build:production"
+              "buildTarget": "bora-frango:build:production"
             },
             "development": {
-              "buildTarget": "InfoGym:build:development"
+              "buildTarget": "bora-frango:build:development"
             }
           },
           "defaultConfiguration": "development"

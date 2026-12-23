@@ -18,7 +18,7 @@ async function unusedPort() {
 }
 
 async function start(dbPath, port) {
-  const process = spawn('dotnet', [resolve('api\\bin\\Debug\\net10.0\\InfoGym.Api.dll')], {
+  const process = spawn('dotnet', [resolve('api\\bin\\Debug\\net10.0\\BoraFrango.Api.dll')], {
     env: {
       ...globalThis.process.env,
       ASPNETCORE_ENVIRONMENT: 'Development',

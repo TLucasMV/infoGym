@@ -9,7 +9,7 @@ import {
   Workout
 } from './models';
 
-export interface InfoGymDatabase extends DBSchema {
+export interface BoraFrangoDatabase extends DBSchema {
   gyms: {
     key: string;
     value: Gym;
@@ -52,10 +52,10 @@ export interface InfoGymDatabase extends DBSchema {
   };
 }
 
-let databasePromise: Promise<IDBPDatabase<InfoGymDatabase>> | undefined;
+let databasePromise: Promise<IDBPDatabase<BoraFrangoDatabase>> | undefined;
 
-export function getDatabase(): Promise<IDBPDatabase<InfoGymDatabase>> {
-  databasePromise ??= openDB<InfoGymDatabase>('infogym-offline', 4, {
+export function getDatabase(): Promise<IDBPDatabase<BoraFrangoDatabase>> {
+  databasePromise ??= openDB<BoraFrangoDatabase>('infogym-offline', 4, {
     upgrade(db, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         db.createObjectStore('gyms', { keyPath: 'id' });

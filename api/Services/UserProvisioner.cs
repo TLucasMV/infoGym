@@ -1,9 +1,9 @@
-using InfoGym.Api.Data;
+using BoraFrango.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace InfoGym.Api.Services;
+namespace BoraFrango.Api.Services;
 
-public sealed class UserProvisioner(InfoGymDbContext db)
+public sealed class UserProvisioner(BoraFrangoDbContext db)
 {
     public async Task<User> UpsertAsync(
         string subject,

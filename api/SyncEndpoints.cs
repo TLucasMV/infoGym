@@ -1,11 +1,11 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using InfoGym.Api.Data;
-using InfoGym.Api.Services;
+using BoraFrango.Api.Data;
+using BoraFrango.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
-namespace InfoGym.Api;
+namespace BoraFrango.Api;
 
 public static class SyncEndpoints
 {
@@ -16,7 +16,7 @@ public static class SyncEndpoints
         var sync = app.MapGroup("/api/sync").WithTags("Sync");
 
         sync.MapGet("/", async (
-            InfoGymDbContext db,
+            BoraFrangoDbContext db,
             ClaimsPrincipal principal,
             CancellationToken cancellationToken) =>
         {
@@ -39,7 +39,7 @@ public static class SyncEndpoints
             string kind,
             string entityId,
             HttpRequest request,
-            InfoGymDbContext db,
+            BoraFrangoDbContext db,
             ClaimsPrincipal principal,
             CancellationToken cancellationToken) =>
         {
@@ -142,7 +142,7 @@ public static class SyncEndpoints
         sync.MapDelete("/{kind}/{entityId}", async (
             string kind,
             string entityId,
-            InfoGymDbContext db,
+            BoraFrangoDbContext db,
             PhotoStore photos,
             ClaimsPrincipal principal,
             CancellationToken cancellationToken) =>
@@ -203,7 +203,7 @@ public static class SyncEndpoints
         app.MapPut("/api/images/{id}", async (
             string id,
             HttpRequest request,
-            InfoGymDbContext db,
+            BoraFrangoDbContext db,
             PhotoStore photos,
             ClaimsPrincipal principal,
             CancellationToken cancellationToken) =>
@@ -250,7 +250,7 @@ public static class SyncEndpoints
 
         app.MapGet("/api/images/{id}", async (
             string id,
-            InfoGymDbContext db,
+            BoraFrangoDbContext db,
             PhotoStore photos,
             ClaimsPrincipal principal,
             CancellationToken cancellationToken) =>
@@ -266,7 +266,7 @@ public static class SyncEndpoints
     }
 
     private static async Task<bool> SnapshotWorkouts(
-        InfoGymDbContext db, long userId, string exerciseId, JsonObject? previous, CancellationToken ct)
+        BoraFrangoDbContext db, long userId, string exerciseId, JsonObject? previous, CancellationToken ct)
     {
         var workouts = await db.SyncRecords
             .Where(item => item.UserId == userId && item.Kind == "workout" && !item.Deleted)
