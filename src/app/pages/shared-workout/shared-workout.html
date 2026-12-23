@@ -29,7 +29,12 @@
   } @else if (share(); as item) {
     <section class="panel details">
       <h2>{{ item.content.catalogName || 'Treino compartilhado' }}</h2>
-      <p>Por {{ item.ownerName }} · {{ item.content.endedAt | date:'dd/MM/yyyy' }}</p>
+      <p>Por {{ item.ownerName }} · {{ (item.content.startedAt || item.content.endedAt) | date:'dd/MM/yyyy HH:mm' }}</p>
+      @if (item.content.startedAt) {
+        <p>Sua cópia usará a data e hora de início desta sessão.</p>
+      } @else {
+        <p>Este link antigo não tem horário de início; sua cópia usará o horário de término informado.</p>
+      }
       <p>Notas e fotos não são compartilhadas. A sua cópia será independente.</p>
       @if (item.ownerId === sync.userId()) {
         <label>Link para compartilhar <input readonly [value]="shareLink" (focus)="$any($event.target).select()" /></label>

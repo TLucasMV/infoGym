@@ -10,7 +10,7 @@ describe('shared workout page', () => {
   const share: SharedWorkout = {
     id: 'share-id', ownerId: 1, ownerName: 'Ana',
     content: {
-      kind: 'strength', catalogName: 'Treino', endedAt: '2025-01-01T10:00:00Z',
+      kind: 'strength', catalogName: 'Treino', startedAt: '2025-01-01T09:30:00Z', endedAt: '2025-01-01T10:00:00Z',
       groups: [{ id: 'group', name: 'Peito', regions: ['Superior'] }], trainingGroupIds: ['group'],
       exercises: [{
         exercise: { id: 'exercise', name: 'Supino', trainingGroupIds: ['group'], targetRegions: ['Superior'],
@@ -67,6 +67,7 @@ describe('shared workout page', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Supino');
     expect(fixture.nativeElement.textContent).toContain('3 séries · 40 kg');
+    expect(fixture.nativeElement.textContent).toContain('data e hora de início');
     await fixture.componentInstance.start();
     expect(shares.startCopy).toHaveBeenCalledOnceWith(share.content);
     expect(navigate).toHaveBeenCalledWith('/workout');

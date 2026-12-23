@@ -12,10 +12,6 @@ export class Home {
   readonly store = inject(WorkoutStore);
   private readonly weightFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
-  recommendation() {
-    return this.store.nextTrainingRecommendation();
-  }
-
   formatWeight(weight: number): string {
     return this.weightFormat.format(weight);
   }

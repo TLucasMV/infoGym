@@ -13,7 +13,7 @@ public static class WorkoutShareEndpoints
          "core", "quadriceps", "hamstrings", "adductors", "glutes", "calves"];
 
     public sealed record Content(string Kind, string? CatalogName, string EndedAt,
-        List<Group> Groups, List<string> TrainingGroupIds, List<Item> Exercises, Cardio? Cardio);
+        List<Group> Groups, List<string> TrainingGroupIds, List<Item> Exercises, Cardio? Cardio, string? StartedAt = null);
     public sealed record Group(string Id, string Name, List<string> Regions);
     public sealed record Exercise(string Id, string Name, List<string> TrainingGroupIds, List<string> TargetRegions,
         List<string> MuscleGroups, string Movement, string? Equipment, string? EquipmentCategory);
@@ -70,6 +70,7 @@ public static class WorkoutShareEndpoints
     {
         if (content is null || content.Kind is not ("strength" or "cardio") ||
             !OptionalText(content.CatalogName, 150) || !DateTimeOffset.TryParse(content.EndedAt, out _) ||
+            (content.StartedAt is not null && !DateTimeOffset.TryParse(content.StartedAt, out _)) ||
             content.Groups is null || content.Groups.Count > 100 || content.TrainingGroupIds is null ||
             content.TrainingGroupIds.Count > 100 || content.Exercises is null || content.Exercises.Count > 500)
             return false;

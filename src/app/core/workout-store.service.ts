@@ -18,6 +18,7 @@ import {
 } from './seed-data';
 import { ImportedExercise } from './catalog-import';
 import { essencialExercises, essencialGroups, essencialV2Exercises, essencialV2Groups, previousEssencialExercises } from './frango-essencial';
+import { brasiliaWeekStart } from './weekly-streak';
 
 const legacyExerciseIds = new Set(legacyExercises.map((exercise) => exercise.id));
 export const defaultCatalogId = 'catalog-bora-frango';
@@ -1137,6 +1138,27 @@ export class WorkoutStore {
       return catalog ? matching.some(exercise => !optional.has(exercise.id)) :
         !matching.length || matching.some(exercise => !optional.has(exercise.id));
     });
+  }
+
+  weeklyFocus(now = new Date()): { group: TrainingGroup; regions: string[] }[] | null {
+    const week = brasiliaWeekStart(now);
+    const sessions = this.completedWorkouts().filter(workout => {
+      const started = new Date(workout.startedAt);
+      return Number.isFinite(started.getTime()) && started <= now && brasiliaWeekStart(started) === week;
+    });
+    if (!sessions.length) return null;
+    const strength = sessions.filter(workout => workout.kind !== 'cardio');
+    const catalogId = strength.find(workout => workout.catalogId)?.catalogId ?? this.catalogs()[0]?.id;
+    const catalog = this.catalogs().find(item => item.id === catalogId);
+    const exercises = catalog ? this.exercises().filter(item => catalog.exerciseIds.includes(item.id)) : this.exercises();
+    const optional = new Set(catalog?.optionalExerciseIds ?? []);
+    const recorded = strength.flatMap(workout => workout.exercises.filter(isExerciseRecorded)
+      .map(entry => this.recommendationExercise(workout, entry, catalog)));
+    return this.recommendationGroups(catalog, exercises, optional).map(group => {
+      const covered = new Set(recorded.filter(exercise => exercise?.trainingGroupIds?.includes(group.id))
+        .flatMap(exercise => exercise?.targetRegions ?? []));
+      return { group, regions: this.requiredRegions(group, exercises, optional).filter(region => !covered.has(region)) };
+    }).filter(item => item.regions.length > 0);
   }
 
   nextTrainingRecommendation(now = new Date(), catalogId?: string): {

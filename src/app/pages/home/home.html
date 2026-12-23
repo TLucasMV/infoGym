@@ -12,23 +12,27 @@
     </a>
   </div>
 
+  @if (store.weeklyFocus(); as focus) {
   <section class="recommendation">
     <div class="recommendation-icon">→</div>
     <div>
       <span class="eyebrow">PRÓXIMO FOCO</span>
-      @if (recommendation().group; as group) {
-        <h2>{{ recommendation().reason === 'Sugestão opcional' ? 'Uma opção é treinar' : 'Seu próximo treino deve ser' }} {{ group.name }}.</h2>
-        <p>{{ recommendation().reason }}.</p>
+      @if (focus.length) {
+        <h2>Esses grupos ainda precisam de treino nesta semana.</h2>
+        @for (item of focus; track item.group.id) {
+        <p class="focus-group">{{ item.group.name }}</p>
         <div class="region-list">
-          @for (region of recommendation().missingRegions; track region) {
+          @for (region of item.regions; track region) {
             <span>{{ region }}</span>
           }
         </div>
+        }
       } @else {
-        <h2>Cadastre um grupo para receber recomendações.</h2>
+        <h2>Nenhuma região obrigatória pendente nesta semana.</h2>
       }
     </div>
   </section>
+  }
 
   @let weeklyWeight = store.weeklyEstimatedLiftedWeight();
   <a class="weekly-weight" routerLink="/history">

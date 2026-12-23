@@ -89,6 +89,35 @@ describe('WorkoutStore recommendations', () => {
     store.workouts.set([]);
   });
 
+  it('resets weekly focus at Monday midnight in São Paulo and lists all remaining regions', () => {
+    store.exercises.update(items => [...items, {
+      id: 'extension', name: 'Extensão', trainingGroupIds: [triceps.id],
+      targetRegions: ['Cabeça lateral'], muscleGroups: ['triceps'], movement: 'push'
+    }]);
+    const sunday = completedWorkout('2026-12-14T02:59:59.000Z', biceps.id);
+    store.workouts.set([sunday]);
+    expect(store.weeklyFocus(new Date('2026-12-14T02:59:59.000Z'))).not.toBeNull();
+    expect(store.weeklyFocus(new Date('2026-12-14T03:00:00.000Z'))).toBeNull();
+    const monday = completedWorkout('2026-12-14T03:00:00.000Z', biceps.id);
+    store.workouts.set([sunday, monday, {
+      ...monday, id: 'future', startedAt: '2026-12-14T04:00:00.000Z'
+    }, { ...monday, id: 'active', status: 'active' }]);
+    expect(store.weeklyFocus(new Date('2026-12-14T03:01:00.000Z'))?.map(item =>
+      [item.group.id, item.regions])).toEqual([
+      ['test-biceps', ['Cabeça curta', 'Braquial']],
+      ['test-triceps', ['Cabeça longa', 'Cabeça lateral', 'Cabeça medial']]
+    ]);
+  });
+
+  it('shows remaining strength regions after a cardio session but ignores active sessions', () => {
+    const cardio = { ...completedWorkout('2026-12-14T03:00:00.000Z', ''), kind: 'cardio' as const, exercises: [] };
+    const now = new Date('2026-12-14T04:00:00.000Z');
+    store.workouts.set([{ ...cardio, status: 'active' }]);
+    expect(store.weeklyFocus(now)).toBeNull();
+    store.workouts.set([cardio]);
+    expect(store.weeklyFocus(now)?.length).toBe(2);
+  });
+
   it('keeps the previous-week report while recommending the new week on Monday', () => {
     store.workouts.set([completedWorkout('2025-01-07T12:00:00.000Z', biceps.id)]);
 

@@ -139,12 +139,6 @@ export class HistoryPage implements OnDestroy {
     );
   }
 
-  totalSets(workout: Workout): number {
-    return workout.exercises.reduce(
-      (total, exercise) => total + (exercise.seriesCount ?? exercise.sets.length), 0
-    );
-  }
-
   hasDetailedVolume(workout: Workout): boolean {
     return workout.exercises.every((exercise) => exercise.seriesCount == null);
   }

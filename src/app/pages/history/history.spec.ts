@@ -60,13 +60,15 @@ describe('HistoryPage', () => {
     let details = fixture.nativeElement.querySelector('.history-details') as HTMLElement;
     expect(details.textContent).not.toContain('Duração');
     expect(details.textContent).not.toContain('60 min');
-    expect(details.textContent).toContain('Séries');
+    expect(details.querySelector('.metrics .share-workout')?.textContent).toContain('Compartilhar treino');
+    expect(details.querySelector('.metrics')?.textContent).not.toContain('Séries');
 
     await fixture.componentInstance.toggleWorkout(cardio);
     fixture.detectChanges();
     details = fixture.nativeElement.querySelector('.history-details') as HTMLElement;
     expect(details.textContent).toContain('Duração');
     expect(details.textContent).toContain('25 min');
+    expect(details.querySelector('.metrics .share-workout')).not.toBeNull();
     const summaries = Array.from(fixture.nativeElement.querySelectorAll('.history-summary')) as HTMLElement[];
     expect(summaries.some(summary => /corrida\s+·\s+25 min/.test(summary.textContent ?? ''))).toBeTrue();
   });
@@ -82,7 +84,7 @@ describe('HistoryPage', () => {
     await fixture.componentInstance.shareWorkout(strength);
     fixture.detectChanges();
     const details = fixture.nativeElement.querySelector('.share-details') as HTMLElement;
-    expect(details.textContent).toContain('exercícios, séries e cargas');
+    expect(details.textContent).toContain('data e hora, exercícios, séries e cargas');
     expect(details.textContent).toContain('Notas e fotos não são compartilhadas');
     expect(details.querySelector('input')?.value).toContain('/shared-workout/share-id');
   });

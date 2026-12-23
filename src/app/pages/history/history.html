@@ -71,13 +71,18 @@
                   @if (workout.cardio?.intensity) {
                     <span><small>Intensidade</small><strong>{{ workout.cardio?.intensity | titlecase }}</strong></span>
                   }
+                  <button class="secondary share-workout" type="button" [disabled]="sharing()" (click)="shareWorkout(workout)">
+                    {{ sharing() ? 'Preparando link...' : 'Compartilhar treino' }}
+                  </button>
                 </div>
               } @else {
                 <div class="metrics">
                   @if (hasDetailedVolume(workout)) {
                     <span><small>Volume total</small><strong>{{ volume(workout) | number:'1.0-0' }} kg</strong></span>
                   }
-                  <span><small>Séries</small><strong>{{ totalSets(workout) }}</strong></span>
+                  <button class="secondary share-workout" type="button" [disabled]="sharing()" (click)="shareWorkout(workout)">
+                    {{ sharing() ? 'Preparando link...' : 'Compartilhar treino' }}
+                  </button>
                 </div>
               }
 
@@ -122,13 +127,10 @@
                   }
                 </div>
               }
-              <button class="secondary share-workout" type="button" [disabled]="sharing()" (click)="shareWorkout(workout)">
-                {{ sharing() ? 'Preparando link...' : 'Compartilhar treino' }}
-              </button>
               @if (shareError()) { <p class="share-error" role="alert">{{ shareError() }}</p> }
               @if (sharedWorkoutId() === workout.id && shareUrl()) {
                 <div class="share-details">
-                  <p>Quem tiver o link e entrar na conta poderá ver os exercícios, séries e cargas. Notas e fotos não são compartilhadas.</p>
+                  <p>Quem tiver o link e entrar na conta poderá ver a data e hora, exercícios, séries e cargas. Notas e fotos não são compartilhadas.</p>
                   <label>Link do treino <input readonly [value]="shareUrl()" (focus)="$any($event.target).select()" /></label>
                   <div class="share-actions">
                     <button class="secondary" type="button" (click)="copyShareLink()">{{ copied() ? 'Link copiado' : 'Copiar link' }}</button>

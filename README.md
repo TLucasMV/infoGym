@@ -28,6 +28,7 @@ when the phone reconnects.
   they are discoverable by signed-in users and can be shared by link with read-only updates
 - If a catalog is unpublished by an older client, its followers lose the associated catalog and workout history
 - View the weekly workout streak in the top bar, using Monday–Sunday weeks in Brasília time
+- Home hides weekly focus until a session is logged for the current Brasília week, then shows all remaining required regions by group
 - See an estimated weekly lifted load on Home: ten reps per completed set, using each exercise's recorded maximum weight (or each completed set's weight in older workouts); weeks follow the device's local time
 - Add session and exercise observations
 - Capture or select photos while offline
@@ -41,8 +42,8 @@ when the phone reconnects.
 - Choose dark or light mode and one of six palettes in Account; appearance is saved on the current device
 - See synchronization status in the top-bar Wi-Fi icon and loading status while opening pages or processing data
 - The PWA checks for updates on launch and return, reloads when no workout or editor is open, and briefly confirms the update
-- Share a completed workout from History by link with signed-in users; exercise names, sets and weights are included, but notes and photos are not
-- Open a shared workout to start an independent copy; the link owner can disable the link without affecting copies already started
+- Share a completed workout from History by link with signed-in users; its start date and time, exercise names, sets and weights are included, but notes and photos are not
+- Open a shared workout to start an independent copy with the original start time; older links without it use their completion time. The link owner can disable the link without affecting copies already started
 
 The fully configurable training routine organizer and automatic daily combinations are
 intentionally outside this version. The current recommendation engine already tracks

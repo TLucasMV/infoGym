@@ -8,7 +8,7 @@ const brasiliaDate = new Intl.DateTimeFormat('en-CA', {
 });
 const weekMs = 7 * 24 * 60 * 60 * 1000;
 
-function weekStart(date: Date): number {
+export function brasiliaWeekStart(date: Date): number {
   const parts = brasiliaDate.formatToParts(date);
   const value = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find(part => part.type === type)?.value);
@@ -21,12 +21,12 @@ export function weeklyStreak(workouts: Workout[], now = new Date()): {
   weeks: number;
   completedThisWeek: boolean;
 } {
-  const currentWeek = weekStart(now);
+  const currentWeek = brasiliaWeekStart(now);
   const completedWeeks = new Set(workouts
     .filter(workout => workout.status === 'completed' && workout.endedAt)
     .map(workout => new Date(workout.endedAt!))
     .filter(date => Number.isFinite(date.getTime()) && date <= now)
-    .map(weekStart));
+    .map(brasiliaWeekStart));
 
   const completedThisWeek = completedWeeks.has(currentWeek);
   let week = completedThisWeek ? currentWeek : currentWeek - weekMs;

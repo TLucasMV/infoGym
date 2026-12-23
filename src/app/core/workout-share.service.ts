@@ -13,6 +13,7 @@ type SharedExercise = Pick<Exercise, 'id' | 'name' | 'muscleGroups' | 'movement'
 export interface SharedWorkoutContent {
   kind: Workout['kind'];
   catalogName: string | null;
+  startedAt?: string | null;
   endedAt: string;
   groups: Pick<TrainingGroup, 'id' | 'name' | 'regions'>[];
   trainingGroupIds: string[];
@@ -65,7 +66,8 @@ export class WorkoutShareService {
       averageHeartRate: workout.cardio.averageHeartRate, intensity: workout.cardio.intensity
     } : null;
     const content: SharedWorkoutContent = {
-      kind: workout.kind, catalogName: workout.catalogName ?? null, endedAt: workout.endedAt ?? workout.startedAt,
+      kind: workout.kind, catalogName: workout.catalogName ?? null, startedAt: workout.startedAt,
+      endedAt: workout.endedAt ?? workout.startedAt,
       groups, trainingGroupIds: selected, exercises, cardio
     };
     const response = await this.request('/api/workout-shares/', 'POST', content);
@@ -84,6 +86,10 @@ export class WorkoutShareService {
   }
 
   async startCopy(content: SharedWorkoutContent): Promise<void> {
+    const startedAt = content.startedAt ?? content.endedAt;
+    if (!Number.isFinite(Date.parse(startedAt))) {
+      throw new Error('O treino compartilhado contém uma data inválida.');
+    }
     const sourceGroups = new Set(content.groups.map(group => group.id));
     if (sourceGroups.size !== content.groups.length ||
         content.trainingGroupIds.some(id => !sourceGroups.has(id)) ||
@@ -149,7 +155,7 @@ export class WorkoutShareService {
     const selected = content.trainingGroupIds.map(id => groupIds.get(id)!);
     const workout: Workout = {
       id: `workout-${crypto.randomUUID()}`, gymId: '', catalogName: content.catalogName ?? 'Treino compartilhado',
-      kind: content.kind, trainingGroupIds: selected, startedAt: now, updatedAt: now,
+      kind: content.kind, trainingGroupIds: selected, startedAt, updatedAt: now,
       status: 'active', exercises, note: '', imageIds: [],
       ...(content.cardio ? { cardio: { ...content.cardio } } : {})
     };

@@ -9,15 +9,16 @@ describe('Home', () => {
     TestBed.configureTestingModule({ imports: [Home], providers: [provideRouter([])] });
     const store = TestBed.inject(WorkoutStore);
     const weeklyWeight = spyOn(store, 'weeklyEstimatedLiftedWeight').and.returnValue(1335.5);
-    spyOn(store, 'nextTrainingRecommendation').and.returnValue({
-      isMonday: true, group: { id: 'chest', name: 'Peito', regions: [], createdAt: '' },
-      missingRegions: [], reason: 'Próximo grupo'
-    });
+    spyOn(store, 'weeklyFocus').and.returnValue([
+      { group: { id: 'chest', name: 'Peito', regions: ['Superior'], createdAt: '' }, regions: ['Superior'] }
+    ]);
     const fixture = TestBed.createComponent(Home);
     fixture.detectChanges();
     const page = fixture.nativeElement as HTMLElement;
     expect(page.textContent).toContain('Tá pronto, franguinho?');
     expect(page.textContent).toContain('PRÓXIMO FOCO');
+    expect(page.querySelector('.recommendation')?.textContent).toContain('Peito');
+    expect(page.querySelector('.recommendation')?.textContent).toContain('Superior');
     expect(page.querySelector('a[href="/workout"]')?.textContent).toContain('Começar treino');
     expect(page.textContent).not.toContain('Treinos recentes');
     expect(page.textContent).not.toContain('SEQUÊNCIA SEMANAL');
@@ -31,6 +32,15 @@ describe('Home', () => {
     weeklyWeight.and.returnValue(0);
     fixture.detectChanges();
     expect(page.querySelector('a[href="/history"]')?.textContent).toContain('Bora começar, franguinho!');
+  });
+
+  it('hides focus when no session was recorded in the Brazilian week', () => {
+    TestBed.configureTestingModule({ imports: [Home], providers: [provideRouter([])] });
+    const store = TestBed.inject(WorkoutStore);
+    spyOn(store, 'weeklyFocus').and.returnValue(null);
+    const fixture = TestBed.createComponent(Home);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.recommendation')).toBeNull();
   });
 
   it('estimates this local week using completed strength workouts and ten reps per completed set', () => {
